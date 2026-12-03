@@ -20,6 +20,7 @@ import { ABERTURAS } from './aberturas';
 import { VARIACOES } from './copiloto';
 import { ARGUMENTOS, ULTIMOS } from './followup-ideias';
 import { MOTIVOS_PERDA, rotuloMotivo } from './perda';
+import { placarLinkedin } from './linkedin';
 
 /** abaixo disso a taxa aparece com o aviso de "poucos dados" */
 export const AMOSTRA_MINIMA = 20;
@@ -71,6 +72,8 @@ export interface Placar {
   semMotivo: Perdido[];
   perdidos: number;
   email: { enviados: number; responderam: number; interessados: number };
+  /** pessoas no LinkedIn: convidadas, que aceitaram, que receberam mensagem e que responderam */
+  linkedin: { convites: number; aceitos: number; mensagens: number; responderam: number };
 }
 
 const taxa = (a: number, b: number) => (b > 0 ? a / b : null);
@@ -278,9 +281,9 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
     .map((p) => ({ id: String(p.id), nome: String(p.name || 'Lead'), quando: p.perdido_em ? new Date(p.perdido_em).toISOString() : '', motivo: null }));
 
   const [email] = await db()`
-    select count(*) filter (where enviado_em is not null)::int as enviados,
-           count(*) filter (where respondido_em is not null)::int as responderam,
-           count(*) filter (where resposta_tipo in ('interessado', 'pergunta'))::int as interessados
+    select count(distinct lead_id) filter (where enviado_em is not null and etapa = 0)::int as enviados,
+           count(distinct lead_id) filter (where respondido_em is not null)::int as responderam,
+           count(distinct lead_id) filter (where resposta_tipo in ('interessado', 'pergunta'))::int as interessados
     from emails_frios
     where conta_id = ${conta} and (${desde}::timestamptz is null or enviado_em >= ${desde}::timestamptz)
   `;
@@ -304,5 +307,6 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
     semMotivo,
     perdidos: perdidosRows.length,
     email: { enviados: email?.enviados ?? 0, responderam: email?.responderam ?? 0, interessados: email?.interessados ?? 0 },
+    linkedin: await placarLinkedin(conta, desde),
   };
 }

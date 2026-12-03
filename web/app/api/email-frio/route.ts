@@ -3,7 +3,7 @@ import { origemConfere, recusarOrigem } from '@/lib/auth';
 import { estourou } from '@/lib/limite';
 import { cabecaLigada, ErroIa, FALTA_CABECA } from '@/lib/cabeca';
 import { exigirEmailFrio } from '@/lib/email-frio-acesso';
-import { candidatosEmail, emailsDaConta, gerarEmail } from '@/lib/email-frio-fila';
+import { candidatosEmail, emailsDaConta, followupsDevidos, gerarEmail, gerarFollowups } from '@/lib/email-frio-fila';
 import { enviadosHoje, gmailLigado, tetoPorDia } from '@/lib/email-frio';
 
 export const runtime = 'nodejs';
@@ -15,8 +15,8 @@ export async function GET() {
   const s = await exigirEmailFrio();
   if (s.erro) return s.erro;
   const { contaId } = s.sessao;
-  const [candidatos, emails, hoje] = await Promise.all([candidatosEmail(contaId), emailsDaConta(contaId), enviadosHoje()]);
-  return NextResponse.json({ ok: true, candidatos, emails, enviadosHoje: hoje, teto: tetoPorDia(), gmail: gmailLigado() });
+  const [candidatos, emails, hoje, devidos] = await Promise.all([candidatosEmail(contaId), emailsDaConta(contaId), enviadosHoje(), followupsDevidos(contaId)]);
+  return NextResponse.json({ ok: true, candidatos, emails, enviadosHoje: hoje, teto: tetoPorDia(), gmail: gmailLigado(), followups: devidos.length });
 }
 
 /** escreve o e-mail de um lead (a tela chama um por vez, em sequência) */
@@ -24,6 +24,12 @@ export async function POST(req: Request) {
   if (!origemConfere(req)) return recusarOrigem();
   const s = await exigirEmailFrio();
   if (s.erro) return s.erro;
+  const c0 = (await req.clone().json().catch(() => ({}))) as { acao?: unknown };
+  // os follow-ups devidos viram rascunho (texto de modelo, sem IA)
+  if (c0.acao === 'followups') {
+    const n = await gerarFollowups(s.sessao.contaId);
+    return NextResponse.json({ ok: true, escritos: n, emails: await emailsDaConta(s.sessao.contaId) });
+  }
   if (!cabecaLigada()) return NextResponse.json({ ok: false, erro: FALTA_CABECA }, { status: 503 });
   if (await estourou('email-frio:' + s.sessao.userId, 120, 60 * 60)) return NextResponse.json({ ok: false, erro: 'Muitos e-mails gerados seguidos. Espere alguns minutos.' }, { status: 429 });
   const c = (await req.json().catch(() => ({}))) as { leadId?: unknown };

@@ -34,3 +34,5 @@ Já aplicadas no projeto `vertion-leads` (pphdllprqlrffuxywxmz), nesta ordem:
 - `0039_instagram_da_receita.sql`: o que o botão Procurar Instagram achou para cada CNPJ (cnae_instagram), 02/12/2026.
 - `0040_ideia_do_followup.sql`: qual ideia da biblioteca de follow-up saiu em cada mensagem (conversa_mensagens.ideia), 03/12/2026.
 - `0041_motivo_de_perda.sql`: motivo de perda do lead (leads.motivo_perda, leads.perdido_em) e o gatilho que marca a data e limpa ao sair de descartado, 03/12/2026.
+- `0042_linkedin.sql`: prospecção pelo LinkedIn (linkedin_contatos: os decisores de cada empresa e a etapa; linkedin_acoes: convites, aceites, mensagens e respostas), 03/12/2026.
+- `0043_followup_do_email.sql`: follow-up do e-mail do exterior (emails_frios.etapa 0 a 2, anterior_id, variante; único passa a ser conta+lead+etapa), 03/12/2026.

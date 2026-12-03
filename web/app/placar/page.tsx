@@ -225,6 +225,17 @@ export default async function PaginaPlacar({ searchParams }: { searchParams: Pro
           {p.semMotivo.length > 0 && <SemMotivo itens={p.semMotivo} />}
         </Bloco>
 
+        <Bloco titulo="LinkedIn" explica="Pessoas, contadas pela data de cada passo no período. Aceite = aceitaram / convidados; resposta = responderam / receberam mensagem.">
+          {p.linkedin.convites === 0 && p.linkedin.aceitos === 0 ? (
+            <p className="text-[13px] font-semibold text-zinc-500">Nenhum convite marcado como enviado no período.</p>
+          ) : (
+            <p className="text-[13.5px] font-semibold">
+              {num(p.linkedin.convites)} convidados · {num(p.linkedin.aceitos)} aceitaram ({pct(p.linkedin.convites ? p.linkedin.aceitos / p.linkedin.convites : null)}) ·{' '}
+              {num(p.linkedin.mensagens)} receberam mensagem · {num(p.linkedin.responderam)} responderam ({pct(p.linkedin.mensagens ? p.linkedin.responderam / p.linkedin.mensagens : null)})
+            </p>
+          )}
+        </Bloco>
+
         <Bloco titulo="E-mail do exterior" explica="Fica à parte porque é outro canal e outra língua.">
           <p className="text-[13.5px] font-semibold">
             {num(p.email.enviados)} enviados · {num(p.email.responderam)} responderam ({pct(p.email.enviados ? p.email.responderam / p.email.enviados : null)}) ·{' '}

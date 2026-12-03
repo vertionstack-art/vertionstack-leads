@@ -7,7 +7,7 @@ import { buscarLead, type Lead } from './db';
 import { db } from './sql';
 import { ehEstrangeiro } from './pais';
 import { temperaturaDoLead, type Nivel } from './temperatura';
-import { demoValida, enviadosHoje, estaBloqueado, escreverEmail, fusoDoLead, gmailLigado, MARCA_DEMO, proximaJanela, tetoPorDia } from './email-frio';
+import { DIAS_FOLLOWUP, demoValida, enviadosHoje, estaBloqueado, escreverEmail, fusoDoLead, gmailLigado, MARCA_DEMO, nomeCurto, proximaJanela, tetoPorDia, textoFollowup } from './email-frio';
 import { tamanhoDigital, NOME_DO_PORTE } from './redes';
 import { comPreco, lerValor, moedaValida, type Moeda } from './preco-email';
 import { enviarUm } from './email-frio-envio';
@@ -51,6 +51,10 @@ export interface EmailNaFila {
   respondidoEm: string | null;
   /** para abrir a conversa no Gmail */
   respostaMessageId: string | null;
+  /** 0 = primeiro e-mail; 1 e 2 = follow-ups (mesma conversa) */
+  etapa: number;
+  /** qual modelo do primeiro e-mail saiu (direta, competitiva, sem_site) */
+  variante: string | null;
   /** o site de demonstração feito para a empresa (vai no lugar do [DEMO]) */
   demoUrl: string | null;
   /** o valor do site que o Lucas digitou (entra numa frase depois da demo) */
@@ -114,6 +118,8 @@ function daLinha(r: Record<string, any>): EmailNaFila {
     respostaResumo: r.resposta_resumo ?? null,
     respondidoEm: r.respondido_em ? new Date(r.respondido_em).toISOString() : null,
     respostaMessageId: r.resposta_mid ?? null,
+    etapa: Number(r.etapa || 0),
+    variante: r.variante ?? null,
     demoUrl: r.demo_url ?? null,
     preco: r.preco === null || r.preco === undefined ? null : Number(r.preco),
     moeda: moedaValida(r.moeda),
@@ -151,16 +157,16 @@ export async function gerarEmail(conta: string, leadId: string): Promise<EmailNa
   if (!ehEstrangeiro(lead)) throw new Error('Este lead é do Brasil: o contato aqui é pelo WhatsApp.');
   if (!lead.email) throw new Error('Este lead ainda não tem e-mail. Adicione no cartão dele.');
   if (await estaBloqueado(lead.email)) throw new Error('Esse e-mail pediu para não receber mais mensagens.');
-  const [ja] = await db()`select status, preco, moeda from emails_frios where conta_id = ${conta} and lead_id = ${leadId}`;
+  const [ja] = await db()`select status, preco, moeda from emails_frios where conta_id = ${conta} and lead_id = ${leadId} and etapa = 0`;
   if (ja && ['enviando', 'enviado'].includes(ja.status)) throw new Error('Este lead já recebeu o e-mail.');
 
   const e = await escreverEmail(lead);
   // o valor que você já digitou volta no texto novo, no mesmo lugar
   if (ja?.preco && moedaValida(ja.moeda)) e.corpo = comPreco(e.corpo, Number(ja.preco), ja.moeda);
   const [r] = await db()`
-    insert into emails_frios (conta_id, lead_id, para, assunto, corpo, status, fuso, modelo, demo_url)
-    values (${conta}, ${leadId}, ${lead.email}, ${e.assunto}, ${e.corpo}, 'rascunho', ${fusoDoLead(lead)}, ${e.modelo}, ${demoValida(lead.previaUrl)})
-    on conflict (conta_id, lead_id) do update set
+    insert into emails_frios (conta_id, lead_id, para, assunto, corpo, status, fuso, modelo, demo_url, etapa, variante)
+    values (${conta}, ${leadId}, ${lead.email}, ${e.assunto}, ${e.corpo}, 'rascunho', ${fusoDoLead(lead)}, ${e.modelo}, ${demoValida(lead.previaUrl)}, 0, ${e.variante})
+    on conflict (conta_id, lead_id, etapa) do update set variante = excluded.variante,
       para = excluded.para, assunto = excluded.assunto, corpo = excluded.corpo, status = 'rascunho',
       fuso = excluded.fuso, modelo = excluded.modelo, criado_em = now(), aprovado_em = null, erro = null,
       -- escrever outro texto não apaga o link da demo que você já colou
@@ -249,7 +255,77 @@ export async function mexerNoEmail(conta: string, id: string, c: MudancaEmail): 
   } else if (c.acao === 'voltar') {
     await db()`update emails_frios set status = 'rascunho', aprovado_em = null where conta_id = ${conta} and id = ${id} and status in ('aprovado', 'erro')`;
   } else if (c.acao === 'regerar') {
+    if (atual.etapa > 0) {
+      // follow-up: outra versão do modelo, sem IA
+      const [l] = await db()`select name from leads where conta_id = ${conta} and id = ${atual.leadId}`;
+      await db()`update emails_frios set corpo = ${textoFollowup(atual.etapa as 1 | 2, nomeCurto(String(l?.name || atual.nome)))}, status = 'rascunho' where conta_id = ${conta} and id = ${id}`;
+      return { ok: true, email: (await umEmail(conta, id))! };
+    }
     return { ok: true, email: await gerarEmail(conta, atual.leadId) };
   }
   return { ok: true, email: (await umEmail(conta, id))! };
+}
+
+// ------------------------------------------------------------------ follow-ups
+
+export interface FollowupDevido {
+  leadId: string;
+  nome: string;
+  etapa: 1 | 2;
+  /** o e-mail anterior dessa conversa (o follow-up responde a ele) */
+  anteriorId: string;
+}
+
+/**
+ * Quem está na hora do follow-up (templates do Lucas, 03/12):
+ * - o 1º, 3 dias depois do primeiro e-mail; o 2º (último), 6 dias depois do
+ *   primeiro e pelo menos 2 depois do 1º;
+ * - só se ninguém respondeu nada na conversa (nem automática de "não existe"),
+ *   o endereço não pediu para sair e o lead não foi movido (negociando,
+ *   fechado, descartado).
+ */
+export async function followupsDevidos(conta: string): Promise<FollowupDevido[]> {
+  const linhas = await db()`
+    select e.lead_id, l.name, max(e.etapa)::int as feita,
+      max(e.enviado_em) filter (where e.etapa = 0) as primeiro,
+      max(e.enviado_em) filter (where e.etapa = 1) as segundo,
+      (array_agg(e.id order by e.etapa desc))[1] as ultimo_id
+    from emails_frios e
+    join leads l on l.conta_id = e.conta_id and l.id = e.lead_id
+    where e.conta_id = ${conta} and e.status <> 'cancelado'
+      and l.status in ('novo', 'contatado')
+      and not exists (select 1 from emails_bloqueados b where b.email = lower(e.para))
+    group by e.lead_id, l.name
+    having bool_and(e.respondido_em is null)
+       and bool_and(e.status = 'enviado')
+       and max(e.etapa) < 2
+  `;
+  const agora = Date.now();
+  const dias = (d: unknown) => (d ? (agora - new Date(d as string).getTime()) / 86400_000 : -1);
+  const devidos: FollowupDevido[] = [];
+  for (const r of linhas) {
+    const feita = Number(r.feita);
+    // conversa velha (mais de 14 dias) não ganha follow-up: "só retomando" um mês depois soa estranho
+    if (dias(r.primeiro) > 14) continue;
+    if (feita === 0 && dias(r.primeiro) >= DIAS_FOLLOWUP[1]) devidos.push({ leadId: String(r.lead_id), nome: String(r.name), etapa: 1, anteriorId: String(r.ultimo_id) });
+    else if (feita === 1 && dias(r.primeiro) >= DIAS_FOLLOWUP[2] && dias(r.segundo) >= 2) devidos.push({ leadId: String(r.lead_id), nome: String(r.name), etapa: 2, anteriorId: String(r.ultimo_id) });
+  }
+  return devidos;
+}
+
+/** escreve os follow-ups devidos como rascunho: você lê e aprova como os outros */
+export async function gerarFollowups(conta: string): Promise<number> {
+  let n = 0;
+  for (const d of await followupsDevidos(conta)) {
+    const [ant] = await db()`select para, assunto, fuso, demo_url from emails_frios where conta_id = ${conta} and id = ${d.anteriorId}`;
+    if (!ant || (await estaBloqueado(String(ant.para)))) continue;
+    const assunto = /^re:/i.test(String(ant.assunto)) ? String(ant.assunto) : `Re: ${ant.assunto}`;
+    const r = await db()`
+      insert into emails_frios (conta_id, lead_id, para, assunto, corpo, status, fuso, modelo, demo_url, etapa, anterior_id)
+      values (${conta}, ${d.leadId}, ${ant.para}, ${assunto.slice(0, 120)}, ${textoFollowup(d.etapa, nomeCurto(d.nome))}, 'rascunho', ${ant.fuso}, 'modelo', ${ant.demo_url}, ${d.etapa}, ${d.anteriorId})
+      on conflict (conta_id, lead_id, etapa) do nothing
+      returning id`;
+    n += r.length;
+  }
+  return n;
 }

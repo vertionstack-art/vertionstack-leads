@@ -1,7 +1,8 @@
 /**
  * O e-mail para os leads do exterior: escrever, montar e mandar.
  *
- * Um e-mail só por empresa, sem sequência de etapas. A IA escreve em inglês
+ * O primeiro e-mail (3 modelos, pelos templates do Lucas de 03/12) e até 2
+ * follow-ups na mesma conversa (lib/email-frio-fila). A IA escreve em inglês
  * a partir do que a busca achou (o problema real do site, as avaliações, o
  * vizinho com site bom). O Lucas lê, ajusta e aprova; quem decide o envio é
  * ele, nunca a IA.
@@ -137,44 +138,125 @@ function fatos(lead: Lead): string {
     .join('\n');
 }
 
-const INSTRUCOES = `You are an elite B2B cold email copywriter writing for Lucas Teles, CEO of Vertion Stack, a small studio that builds websites for local businesses (delivered in 3 to 7 business days, fixed scope in writing). You write ONE cold email to the owner of a local business. Your emails get replies from owners who delete almost everything else.
-
-Persuasion, used deliberately and honestly:
-- Lead with a specific observation about THEIR business that proves a human looked. Never "I came across your business", never "your online presence".
-- Problem, then the cost of it in terms the owner already feels (lost calls, customers going to the competitor), then the way out.
-- Loss aversion beats gain framing. Their own Google reviews are social proof they already own: reflect it back.
-- Sell the result (more people who find them online actually call or book), not "a website".
-- One single call to action that costs nothing to answer in one line (a question), never "book a 15-minute call".
+const INSTRUCOES = `You are an elite B2B cold email copywriter writing for Lucas Teles, CEO of Vertion Stack, a small studio that builds websites for local businesses (delivered in 3 to 7 business days, fixed scope in writing). You write ONE short cold email to the owner of a local business. Short and specific beats long and clever: owners read the first two lines on a phone.
 
 THE DEMO IS THE HEART OF EVERY EMAIL. A demo website is already built for them and live. This is reciprocity: I gave first, unasked.
-- Say it as something already done ("I put together a demo of a new site for [business]"), never as an offer ("I could build you one").
-- Never ask permission to show it ("would you like to see...?"): the link is already in the email.
-- Call it a DEMO VERSION, in those words, so nobody mistakes it for the finished site.
-- Say clearly that it is fully customizable: every text, color, section and photo can change, and we can add all the information they need (their own photos, full list of services, prices, service area, hours, booking or quote form, reviews). Never apologise for it or call it rough.
-- Say in a few words what the demo already shows (mobile friendly, tap to call, a clear quote or booking button), only what fits this business.
-- The call to action is about the demo: what they think of it, or what they would change or add first.
+- Say it as something already done ("I built a concept for [business]", "I created one"), never as an offer ("I could build you one").
+- Never ask permission to show it: the link is already in the email.
+- Call it a demo or concept, so nobody mistakes it for the finished site, and say in a few words that every text, color, photo and section can change.
+- Say in one line what the demo already shows (mobile friendly, tap to call, their services and location, a booking or quote button), only what fits this business.
 
-Structure (in this order):
-1. One or two sentences on the specific thing you saw on their site or listing (from the facts).
-2. What it costs them, said as a likely consequence ("people searching on a phone tend to call whoever is easiest to reach"), never as a fact about their numbers.
-3. If a competitor is in the facts: one factual sentence naming it and saying its site makes contacting or booking easy. No attack.
-4. The demo: one sentence saying you already built a demo version of a new site for them, then [DEMO] alone on its own line.
-5. Right after the link, one or two sentences: what the demo already shows, and that it is a demo version, fully customizable, where we can add all the information they need (their photos, services, prices, hours and anything else).
-6. One sentence on who is writing: Lucas, from Vertion Stack, builds websites for local businesses that turn visitors into calls and bookings, delivered in 3 to 7 business days.
-7. The single question about the demo as call to action.
+You will get a MODEL to follow (one of three, chosen from the facts). Keep its structure and its directness, write it in your own words for THIS business, never copy it word for word.
 
 Hard rules:
-- Invent NOTHING. No statistics, no clients, no case studies, no prices, no deadlines that are not in the facts. If a detail is not in the facts, leave it out.
-- Never state anything about their internal numbers (calls, sales, missed customers, revenue): you do not know them. Talk about what visitors typically do, not about what happens inside their business.
-- Use plain hyphens and commas. No em dashes or en dashes.
-- No false urgency, no fake "Re:" in the subject, no exclamation marks, no emoji.
-- Criticise the situation, never the owner or whoever built the old site.
-- Native, plain American English (British spelling if the city is in the UK, Ireland, Australia or New Zealand). Short sentences. No corporate words (leverage, solutions, synergy, digital transformation).
-- Subject: under 7 words, sentence case, with their business name, about the site you made for them (like "Website concept for Joe's Plumbing" or "I built a site for Joe's Plumbing"). Vary the wording.
-- Do not write any price: if there is one, Lucas adds it after the demo.
-- Body: 90 to 140 words (not counting [DEMO]), plain text, short paragraphs separated by a blank line. Start with "Hi" plus the business name or "there" (you do not know the owner's name). End with exactly "Best,\\nLucas". Do NOT write a signature, address or unsubscribe line: they are added automatically.
+- Invent NOTHING. No statistics, no clients, no case studies, no prices, no deadlines other than "3 to 7 business days". Use the review count and rating only if they are in the facts and the facts say they are good.
+- "I compared websites" or anything about competitors ONLY if a competitor is in the facts, and then name it factually once, without attacking anyone.
+- Never state anything about their internal numbers (calls, sales, revenue): you do not know them.
+- No price (Lucas adds it after the demo). No mention of how long the demo stays up (that line is added automatically).
+- Plain hyphens and commas. No em dashes or en dashes, no exclamation marks, no emoji, no fake "Re:" in the subject, no corporate words.
+- Native, plain American English (British spelling if the city is in the UK, Ireland, Australia or New Zealand). Short sentences.
+- Subject: under 8 words, sentence case, with the business name, following the model's subject idea. Vary the wording.
+- Body: 60 to 110 words (not counting [DEMO]), plain text, short paragraphs separated by a blank line. Start with "Hi" plus the business name or "there" (you do not know the owner's name). Write [DEMO] alone on its own line where the link goes. End with one short question about the demo, then exactly "Best,\\nLucas". No signature, address or unsubscribe line: they are added automatically.
 
 Return JSON: {"assunto": "...", "corpo": "..."}.`;
+
+/** os 3 modelos do primeiro e-mail (templates do Lucas, 03/12), escolhidos pelos fatos do lead */
+export type Variante = 'direta' | 'competitiva' | 'sem_site';
+
+const MODELOS: Record<Variante, string> = {
+  direta:
+    'MODEL "direct" (they have a site that underserves them). Subject idea: "Modern website concept for [Business]". ' +
+    'Body: you came across them while looking for [their line of business] in [City]; one specific thing you noticed on their current site (from the facts); ' +
+    'you created a concept for them, here is a live preview: [DEMO]; one line on what it includes (responsive mobile design, booking/contact form, layout made to turn visitors into customers); ' +
+    'final version in 3 to 7 business days; a short question.',
+  competitiva:
+    'MODEL "competitive" (a competitor nearby has a better site, named in the facts). Subject idea: "[Business] vs. the site down the street" or "Your website could match your reviews". ' +
+    'Body: you compared [line of business] websites in [City]; their reviews are great (only if the facts say so) but the site does not reflect their quality, while [competitor] makes it easy to contact or book; ' +
+    'you built a concept to put them ahead: [DEMO]; one line on what it includes; 3 to 7 business days; a short question.',
+  sem_site:
+    'MODEL "no website" (they have no site of their own, only a listing or a social profile). Subject idea: "I built a website for [Business]". ' +
+    'Body: you found them on Google Maps (mention the reviews only if the facts say they are good); a website would help more people find them and get in touch; ' +
+    'you created one: [DEMO]; mobile friendly, their services, location and a booking or contact button; ready in 3 to 7 business days; a short question.',
+};
+
+/** qual modelo cabe: sem site próprio > concorrente com site melhor > direto */
+export function varianteDoLead(lead: Lead): Variante {
+  const semSite = !lead.website || ['none', 'social', 'marketplace'].includes(String(lead.websiteKind || ''));
+  if (semSite) return 'sem_site';
+  if (lead.concorrente) return 'competitiva';
+  return 'direta';
+}
+
+// ------------------------------------------------------------------ a reserva da demo
+
+/**
+ * A urgência VERDADEIRA (03/12): a demo não sai do ar (vai para o portfólio
+ * do Lucas), então o e-mail não diz que ela some. Diz que fica reservada
+ * para a empresa até uma data, e depois vai para o portfólio. [ATE] vira a
+ * data no envio: 7 dias depois do primeiro e-mail, na data de lá.
+ */
+export const MARCA_ATE = '[ATE]';
+export const DIAS_DE_RESERVA = 7;
+const INICIO_RESERVA = 'The demo is reserved for';
+
+/** "Joe's Plumbing | Best plumber in Austin" → "Joe's Plumbing": o nome do Maps vem com propaganda */
+export function nomeCurto(nome: string): string {
+  return nome.split(/\s+[|•·]\s+|\s+-\s+|\s+–\s+/)[0].trim().slice(0, 60) || nome;
+}
+
+export function fraseReserva(empresa: string): string {
+  return `${INICIO_RESERVA} ${empresa} until ${MARCA_ATE}. After that it goes into my portfolio.`;
+}
+
+/**
+ * Põe a frase da reserva logo antes da pergunta final (ou troca a que já
+ * está). O prazo de entrega é a outra metade do template: se a IA esqueceu,
+ * ele entra na mesma frase.
+ */
+export function comReserva(corpo: string, empresa: string): string {
+  const p = corpo.split(/\n{2,}/).filter((x) => !x.includes(INICIO_RESERVA));
+  const fecho = p.findIndex((x) => /^best,/i.test(x.trim()));
+  const pos = Math.max(0, (fecho === -1 ? p.length : fecho) - 1);
+  const temPrazo = /business days/i.test(p.join(' '));
+  p.splice(pos, 0, (temPrazo ? '' : `${INICIO_PRAZO} ready in 3 to 7 business days. `) + fraseReserva(empresa));
+  return p.join('\n\n');
+}
+const INICIO_PRAZO = 'The final site is';
+
+/** a data da reserva escrita do jeito de lá ("Friday, December 12" / "Friday 12 December") */
+export function dataDaReserva(primeiroEnvio: Date, fuso: string): string {
+  const d = new Date(primeiroEnvio.getTime() + DIAS_DE_RESERVA * 86400_000);
+  const britanico = /^(Europe|Australia|Pacific)\//.test(fuso);
+  return new Intl.DateTimeFormat(britanico ? 'en-GB' : 'en-US', { timeZone: fuso, weekday: 'long', day: 'numeric', month: 'long' }).format(d).replace(/^(\w+) (\d+)/, '$1 $2');
+}
+
+export const comData = (corpo: string, data: string) => corpo.split(MARCA_ATE).join(data);
+
+// ------------------------------------------------------------------ follow-ups
+
+/**
+ * Os follow-ups (templates do Lucas): curtos, na mesma conversa (Re: de
+ * verdade, com In-Reply-To), sem pressão inventada. Não passam pela IA: são
+ * duas linhas, e variar entre algumas versões basta.
+ * 1º: 3 dias depois do primeiro. 2º (último): 6 dias depois, quando a
+ * reserva acaba no dia seguinte, e por isso a data dela é verdade.
+ */
+export const DIAS_FOLLOWUP: Record<1 | 2, number> = { 1: 3, 2: 6 };
+
+export function textoFollowup(etapa: 1 | 2, empresa: string, saudacao = 'there'): string {
+  const s = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
+  if (etapa === 1) {
+    return s([
+      `Hi ${saudacao},\n\nJust following up on the concept I built for ${empresa}. The preview is still live:\n${MARCA_DEMO}\n\nWould you have 5 minutes to take a look? Happy to answer any questions.\n\nBest,\nLucas`,
+      `Hi ${saudacao},\n\nQuick follow-up on the website demo for ${empresa}. Here it is again:\n${MARCA_DEMO}\n\nIf you get 5 minutes, I would love to know what you would change first.\n\nBest,\nLucas`,
+      `Hi ${saudacao},\n\nCircling back on the site I put together for ${empresa}:\n${MARCA_DEMO}\n\nAny questions about it? Glad to walk you through it.\n\nBest,\nLucas`,
+    ]);
+  }
+  return s([
+    `Hi ${saudacao},\n\nLast note from me on this. The demo for ${empresa} stays reserved for you until ${MARCA_ATE}, then it goes into my portfolio. Here is the link one more time:\n${MARCA_DEMO}\n\nNo pressure at all.\n\nBest,\nLucas`,
+    `Hi ${saudacao},\n\nThis is my last email about it. The site I built for ${empresa} is reserved for you until ${MARCA_ATE}:\n${MARCA_DEMO}\n\nAfter that it goes into my portfolio. No pressure, and thanks for your time.\n\nBest,\nLucas`,
+  ]);
+}
 
 // ------------------------------------------------------------------ a demo
 
@@ -209,10 +291,12 @@ export interface EmailEscrito {
   assunto: string;
   corpo: string;
   modelo: string;
+  variante: Variante;
 }
 
 export async function escreverEmail(lead: Lead): Promise<EmailEscrito> {
-  const r = await perguntarJson<{ assunto: string; corpo: string }>(INSTRUCOES, `Facts about the business (all verified):\n${fatos(lead)}\n\nWrite the email.`, {
+  const variante = varianteDoLead(lead);
+  const r = await perguntarJson<{ assunto: string; corpo: string }>(INSTRUCOES, `Facts about the business (all verified):\n${fatos(lead)}\n\n${MODELOS[variante]}\n\nWrite the email.`, {
     type: 'object',
     properties: { assunto: { type: 'string' }, corpo: { type: 'string' } },
     required: ['assunto', 'corpo'],
@@ -229,8 +313,8 @@ export async function escreverEmail(lead: Lead): Promise<EmailEscrito> {
   // a IA às vezes esquece o fecho ou acrescenta assinatura: o fecho é sempre o mesmo
   corpo = corpo.replace(/\n+(best|regards|cheers|thanks|sincerely)[\s\S]*$/i, '').trim() + '\n\nBest,\nLucas';
   if (!assunto || corpo.length < 120) throw new Error('A IA devolveu um e-mail vazio. Tente gerar de novo.');
-  corpo = garantirDemo(corpo);
-  return { assunto, corpo: corpo.slice(0, 4000), modelo: r.modelo };
+  corpo = comReserva(garantirDemo(corpo), nomeCurto(lead.name));
+  return { assunto, corpo: corpo.slice(0, 4000), modelo: r.modelo, variante };
 }
 
 // ------------------------------------------------------------------ "não quero receber"
@@ -299,9 +383,11 @@ function gmail(): nodemailer.Transporter {
   return transporte;
 }
 
-export async function mandarPeloGmail(para: string, assunto: string, corpo: string): Promise<string> {
-  // trava final: e-mail com o [DEMO] sem trocar nunca sai
+/** `respondeA`: o Message-ID do e-mail anterior da conversa (follow-up sai como resposta de verdade) */
+export async function mandarPeloGmail(para: string, assunto: string, corpo: string, respondeA: string | null = null): Promise<string> {
+  // trava final: e-mail com o [DEMO] ou o [ATE] sem trocar nunca sai
   if (corpo.includes(MARCA_DEMO)) throw new Error('Falta o link da demo neste e-mail.');
+  if (corpo.includes(MARCA_ATE)) throw new Error('Falta a data da reserva neste e-mail.');
   const { html, texto, sair } = montarEmail(para, assunto, corpo);
   const r = await gmail().sendMail({
     from: { name: REMETENTE_NOME, address: process.env.GMAIL_USUARIO! },
@@ -314,6 +400,7 @@ export async function mandarPeloGmail(para: string, assunto: string, corpo: stri
       'List-Unsubscribe': `<${sair}>, <mailto:${process.env.GMAIL_USUARIO}?subject=unsubscribe>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     },
+    ...(respondeA ? { inReplyTo: respondeA, references: [respondeA] } : {}),
   });
   return r.messageId;
 }

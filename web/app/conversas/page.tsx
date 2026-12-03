@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
-import { ListOrdered, MessagesSquare, Smartphone, Mail, Repeat } from 'lucide-react';
+import { ListOrdered, MessagesSquare, Smartphone, Mail, Repeat, BriefcaseBusiness } from 'lucide-react';
 import { estadoDoWhatsapp } from '@/lib/evolution';
 import { sessaoAtual } from '@/lib/conta';
 import { daLinha } from '@/lib/db';
@@ -86,6 +86,13 @@ export default async function PaginaConversas() {
         >
           <Repeat aria-hidden className="h-4 w-4" />
           Follow-up
+        </Link>
+        <Link
+          href="/conversas/linkedin"
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-ceu px-4 text-[13px] font-bold text-tinta transition-colors hover:bg-sky-200"
+        >
+          <BriefcaseBusiness aria-hidden className="h-4 w-4" />
+          LinkedIn
         </Link>
         <Link
           href="/conversas/emails"

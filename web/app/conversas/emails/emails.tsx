@@ -61,6 +61,7 @@ export default function Emails({
   teto,
   gmail,
   ia,
+  followupsDevidos,
 }: {
   candidatosIniciais: CandidatoEmail[];
   emailsIniciais: EmailNaFila[];
@@ -68,8 +69,12 @@ export default function Emails({
   teto: number;
   gmail: boolean;
   ia: boolean;
+  /** quantas conversas estão na hora do follow-up (lib/email-frio-fila) */
+  followupsDevidos: number;
 }) {
   const [candidatos, setCandidatos] = useState(candidatosIniciais);
+  const [devidos, setDevidos] = useState(followupsDevidos);
+  const [escrevendoFu, setEscrevendoFu] = useState(false);
   const [emails, setEmails] = useState(emailsIniciais);
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [gerando, setGerando] = useState<string | null>(null);
@@ -96,7 +101,7 @@ export default function Emails({
   const enviados = useMemo(() => emails.filter((e) => e.status === 'enviado'), [emails]);
 
   function trocar(e: EmailNaFila) {
-    setEmails((lista) => [e, ...lista.filter((x) => x.id !== e.id && x.leadId !== e.leadId)]);
+    setEmails((lista) => [e, ...lista.filter((x) => x.id !== e.id && !(x.leadId === e.leadId && x.etapa === e.etapa))]);
   }
 
   async function escrever() {
@@ -232,7 +237,31 @@ export default function Emails({
 
       {/* ------------------------------------------------- 2. ler e aprovar */}
       <section>
-        <h2 className="text-[16px] font-extrabold">2. Ler e aprovar <span className="text-zinc-400">({rascunhos.length})</span></h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[16px] font-extrabold">2. Ler e aprovar <span className="text-zinc-400">({rascunhos.length})</span></h2>
+          {devidos > 0 && (
+            <button
+              type="button"
+              disabled={escrevendoFu}
+              onClick={async () => {
+                setEscrevendoFu(true);
+                setAviso(null);
+                const r = await chamar('/api/email-frio', 'POST', { acao: 'followups' });
+                setEscrevendoFu(false);
+                if (!r.ok) return setAviso(r.erro || 'Não consegui escrever os follow-ups.');
+                setEmails(r.emails);
+                setDevidos(0);
+                setAviso(r.escritos ? `${r.escritos} follow-up${r.escritos === 1 ? '' : 's'} escrito${r.escritos === 1 ? '' : 's'}: confira e aprove abaixo.` : 'Nenhum follow-up novo.');
+              }}
+              className="min-h-[38px] rounded-full bg-manteiga px-4 text-[12.5px] font-bold hover:bg-amber-200 disabled:opacity-50"
+            >
+              {escrevendoFu ? 'Escrevendo…' : `Escrever follow-ups (${devidos})`}
+            </button>
+          )}
+        </div>
+        <p className="mt-1 text-[12px] text-zinc-500">
+          Follow-up: o 1º sai 3 dias depois do primeiro e-mail e o 2º (último) 6 dias depois, na mesma conversa, só para quem não respondeu. No envio, <b>[ATE]</b> vira a data em que a reserva da demo acaba (7 dias depois do primeiro e-mail).
+        </p>
         <div className="mt-3 rounded-[18px] bg-zinc-50 p-3.5">
           <p className="text-[12px] font-extrabold uppercase tracking-wide text-zinc-500">Quando enviar o que você aprovar</p>
           <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Quando enviar">
@@ -326,7 +355,7 @@ export default function Emails({
                   <div className="flex items-center gap-3">
                     {r ? <MessageSquareReply aria-hidden className="h-4 w-4 shrink-0" /> : <Check aria-hidden className="h-4 w-4 shrink-0 text-emerald-800" />}
                     <span className="min-w-0 flex-1 truncate">
-                      <b>{e.nome}</b> · “{e.assunto}” · {e.para}
+                      <b>{e.nome}</b>{e.etapa > 0 ? ` · ${e.etapa}º follow-up` : ''} · “{e.assunto}” · {e.para}
                     </span>
                     {r ? (
                       <span className="shrink-0 rounded-full bg-white/80 px-2.5 py-0.5 text-[11.5px] font-extrabold">{r.rotulo}</span>
@@ -401,7 +430,12 @@ function Rascunho({ email, momento, aoMudar, aoTirar }: { email: EmailNaFila; mo
     <article className="rounded-[22px] border border-zinc-200 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-[14px] font-extrabold">{email.nome}</p>
+          <p className="truncate text-[14px] font-extrabold">
+            {email.nome}
+            {email.etapa > 0 && (
+              <span className="ml-2 rounded-full bg-manteiga px-2 py-0.5 text-[11px] font-extrabold">{email.etapa === 2 ? '2º follow-up (último)' : '1º follow-up'}</span>
+            )}
+          </p>
           <p className="truncate text-[12px] text-zinc-500">
             para {email.para}
             {email.cidade ? ` · ${email.cidade}` : ''}

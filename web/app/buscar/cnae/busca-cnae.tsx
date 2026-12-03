@@ -313,7 +313,8 @@ export default function BuscaCnae() {
     );
   }
 
-  async function cadastrar() {
+  /** paraLinkedin: depois de cadastrar, os sócios das empresas marcadas viram decisores na tela do LinkedIn */
+  async function cadastrar(paraLinkedin = false) {
     const lista = [...marcadas];
     if (!lista.length || cadastrando) return;
     setCadastrando({ feitos: 0, de: lista.length });
@@ -330,6 +331,16 @@ export default function BuscaCnae() {
       if (j.aviso) setAviso(j.aviso);
       setCadastrando({ feitos: Math.min(lista.length, i + lote.length), de: lista.length });
       setResultados((r) => [...r, ...j.resultados]);
+    }
+    if (paraLinkedin && saida.length) {
+      const j = await pedir<{ empresas: number; contatos: number }>('/api/linkedin', { acao: 'trazer', cnpjs: lista });
+      setAviso(
+        j.ok
+          ? j.contatos
+            ? `${j.contatos} sócio${j.contatos === 1 ? '' : 's'} de ${j.empresas} empresa${j.empresas === 1 ? '' : 's'} foram para o LinkedIn (menu Comercial → LinkedIn).`
+            : 'Nenhum sócio novo para o LinkedIn: ou as empresas não têm sócio pessoa física, ou já estavam lá.'
+          : j.erro || 'Cadastrei, mas não consegui levar os sócios para o LinkedIn.',
+      );
     }
     setCadastrando(null);
     setMarcadas(new Set());
@@ -674,9 +685,18 @@ export default function BuscaCnae() {
               </label>
               <button
                 type="button"
-                onClick={cadastrar}
+                onClick={() => cadastrar(true)}
                 disabled={!marcadas.size || Boolean(cadastrando)}
-                className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-full bg-tinta px-6 text-[13.5px] font-bold text-white hover:bg-tinta-70 disabled:bg-zinc-300"
+                title="Cadastra as empresas marcadas e leva os sócios para a tela do LinkedIn, para você achar o perfil e convidar"
+                className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-full border border-zinc-300 px-5 text-[13.5px] font-bold hover:border-tinta disabled:text-zinc-400"
+              >
+                Cadastrar e levar sócios ao LinkedIn
+              </button>
+              <button
+                type="button"
+                onClick={() => cadastrar()}
+                disabled={!marcadas.size || Boolean(cadastrando)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-tinta px-6 text-[13.5px] font-bold text-white hover:bg-tinta-70 disabled:bg-zinc-300"
               >
                 {cadastrando ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <Building2 aria-hidden className="h-4 w-4" />}
                 {cadastrando ? `Cadastrando ${cadastrando.feitos} de ${cadastrando.de}…` : marcadas.size ? `Cadastrar ${marcadas.size} como lead${marcadas.size === 1 ? '' : 's'}` : 'Marque as empresas'}
