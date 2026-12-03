@@ -68,6 +68,15 @@ export async function POST(req: Request) {
   // padrão desligado: quem não tem e-mail no site entra assim mesmo, e você completa à mão no cartão
   const soComEmail = c.soComEmail === true;
   const soBemAvaliados = c.soBemAvaliados !== false;
+  /*
+   * Faixa de avaliações no Google (pedido do Lucas, 04/12/2026): o mínimo
+   * corta negócio parado ou recém-aberto; o máximo, se ele quiser testar,
+   * corta empresa grande. Vazio = sem limite daquele lado. Só nesta busca
+   * (API do Google); a busca por CNAE não tem avaliação.
+   */
+  const faixa = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.min(1_000_000, Math.floor(Number(v)))));
+  const minAvaliacoes = faixa(c.minAvaliacoes);
+  const maxAvaliacoes = faixa(c.maxAvaliacoes);
   // o que a conta vende muda o que é lead (lib/ofertas); vem do banco, não do navegador
   const [cfgOferta] = await db()`select oferta from contas where id = ${contaId}`;
   const oferta: Oferta = OFERTAS.some((o) => o.id === cfgOferta?.oferta) ? (cfgOferta.oferta as Oferta) : 'sites';
@@ -102,7 +111,7 @@ export async function POST(req: Request) {
   if (pagina && (memoria?.paginas ?? 0) >= MAX_PAGINAS) {
     return NextResponse.json({
       ok: true, jaFeita: true, comercios: 0, comSite: 0, jaTinha: 0, novos: 0, comWhatsappLink: 0, proxima: null,
-      descartados: { empresa_grande: 0, site_proprio: 0, sem_contato: 0, sem_whatsapp: 0, fora_do_perfil: 0, sem_email: 0, pouco_movimento: 0 },
+      descartados: { empresa_grande: 0, site_proprio: 0, sem_contato: 0, sem_whatsapp: 0, fora_do_perfil: 0, sem_email: 0, pouco_movimento: 0, fora_da_faixa: 0 },
       fim: false,
     });
   }
@@ -110,7 +119,7 @@ export async function POST(req: Request) {
     if (memoria?.esgotada || (memoria?.proxima && memoria.paginas >= MAX_PAGINAS)) {
       return NextResponse.json({
         ok: true, jaFeita: true, comercios: 0, comSite: 0, jaTinha: 0, novos: 0, comWhatsappLink: 0, proxima: null,
-        descartados: { empresa_grande: 0, site_proprio: 0, sem_contato: 0, sem_whatsapp: 0, fora_do_perfil: 0, sem_email: 0, pouco_movimento: 0 },
+        descartados: { empresa_grande: 0, site_proprio: 0, sem_contato: 0, sem_whatsapp: 0, fora_do_perfil: 0, sem_email: 0, pouco_movimento: 0, fora_da_faixa: 0 },
         fim: false,
       });
     }
@@ -256,8 +265,14 @@ export async function POST(req: Request) {
     const existentes = leads.filter((l) => !novosIds.has(l.id));
 
     // o filtro de precisão roda só nos que ainda não estão no painel (lib/enriquecer)
-    const descartados: Record<MotivoDescarte, number> = { empresa_grande: 0, site_proprio: 0, sem_contato: 0, sem_whatsapp: 0, fora_do_perfil: 0, sem_email: 0, pouco_movimento: 0 };
-    const candidatos = leads.filter((l) => novosIds.has(l.id));
+    const descartados: Record<MotivoDescarte, number> = { empresa_grande: 0, site_proprio: 0, sem_contato: 0, sem_whatsapp: 0, fora_do_perfil: 0, sem_email: 0, pouco_movimento: 0, fora_da_faixa: 0 };
+    const naFaixa = (l: (typeof leads)[number]) => {
+      const n = l.reviews ?? 0;
+      return (minAvaliacoes === null || n >= minAvaliacoes) && (maxAvaliacoes === null || n <= maxAvaliacoes);
+    };
+    const novosDaBusca = leads.filter((l) => novosIds.has(l.id));
+    descartados.fora_da_faixa = novosDaBusca.filter((l) => !naFaixa(l)).length;
+    const candidatos = novosDaBusca.filter(naFaixa);
     const avaliacoes = await Promise.all(
       candidatos.map((l) => (pais ? avaliarLeadExterior(l, { soComEmail, soBemAvaliados, tlds: pais.tlds }) : avaliarLead(l, soComWhatsapp, oferta))),
     );

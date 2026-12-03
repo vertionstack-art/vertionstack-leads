@@ -23,7 +23,7 @@ import { MIN_AVALIACOES, MIN_NOTA_GOOGLE } from './exterior';
 import { redesNoTexto, type Redes } from './redes';
 import { MARCA_DE_ANUNCIO, type Oferta } from './ofertas';
 
-export type MotivoDescarte = 'empresa_grande' | 'site_proprio' | 'sem_contato' | 'sem_whatsapp' | 'fora_do_perfil' | 'sem_email' | 'pouco_movimento';
+export type MotivoDescarte = 'empresa_grande' | 'site_proprio' | 'sem_contato' | 'sem_whatsapp' | 'fora_do_perfil' | 'sem_email' | 'pouco_movimento' | 'fora_da_faixa';
 
 /**
  * Franquias e redes: a loja da esquina com a marca de uma rede não decide

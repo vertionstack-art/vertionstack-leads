@@ -35,9 +35,10 @@ interface Descartes {
   fora_do_perfil: number;
   sem_email: number;
   pouco_movimento: number;
+  fora_da_faixa: number;
 }
 
-const DESCARTES_ZERADOS: Descartes = { empresa_grande: 0, site_proprio: 0, sem_contato: 0, sem_whatsapp: 0, fora_do_perfil: 0, sem_email: 0, pouco_movimento: 0 };
+const DESCARTES_ZERADOS: Descartes = { empresa_grande: 0, site_proprio: 0, sem_contato: 0, sem_whatsapp: 0, fora_do_perfil: 0, sem_email: 0, pouco_movimento: 0, fora_da_faixa: 0 };
 
 type Modo = 'brasil' | 'exterior';
 
@@ -49,6 +50,7 @@ const ROTULO_DESCARTE: Record<keyof Descartes, string> = {
   fora_do_perfil: 'não combinam com o que você vende',
   sem_email: 'sem e-mail nem WhatsApp',
   pouco_movimento: 'pouco movimento (menos de 10 avaliações ou nota abaixo de 4)',
+  fora_da_faixa: 'fora da faixa de avaliações',
 };
 
 const PREFS: Record<Modo, string> = { brasil: 'vl-busca', exterior: 'vl-busca-exterior' };
@@ -91,6 +93,9 @@ export default function BuscaGoogle({
   const [soComEmail, setSoComEmail] = useState(false);
   const [soBemAvaliados, setSoBemAvaliados] = useState(true);
   const [siteFraco, setSiteFraco] = useState(true);
+  // faixa de avaliações no Google (04/12): mínimo 16 por padrão, máximo vazio = sem teto
+  const [minAvaliacoes, setMinAvaliacoes] = useState('16');
+  const [maxAvaliacoes, setMaxAvaliacoes] = useState('');
   const [descartes, setDescartes] = useState<Descartes>(DESCARTES_ZERADOS);
   const [rodando, setRodando] = useState(false);
   const [linhas, setLinhas] = useState<Linha[]>([]);
@@ -189,8 +194,8 @@ export default function BuscaGoogle({
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(
                 exterior
-                  ? { nicho, local, pagina, quero: faltam, siteFraco, pais, soComEmail, soBemAvaliados }
-                  : { nicho, local, pagina, quero: faltam, soComWhatsapp, siteFraco },
+                  ? { nicho, local, pagina, quero: faltam, siteFraco, pais, soComEmail, soBemAvaliados, minAvaliacoes, maxAvaliacoes }
+                  : { nicho, local, pagina, quero: faltam, soComWhatsapp, siteFraco, minAvaliacoes, maxAvaliacoes },
               ),
             }).then((x) => x.json());
           } catch {
@@ -467,6 +472,37 @@ export default function BuscaGoogle({
             </span>
           </label>
           )}
+          <div className="mt-2 rounded-[18px] bg-lavanda/60 px-4 py-3">
+            <span className="block text-[13px] font-bold">Avaliações no Google</span>
+            <span className="mt-2 flex flex-wrap items-center gap-2 text-[13px] font-semibold">
+              de
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={minAvaliacoes}
+                onChange={(e) => setMinAvaliacoes(e.target.value.replace(/\D/g, ''))}
+                placeholder="sem mínimo"
+                aria-label="Mínimo de avaliações"
+                className="w-28 rounded-full bg-white px-3 py-1.5 text-[14px] font-bold tabular-nums outline-none focus:ring-2 focus:ring-tinta"
+              />
+              até
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={maxAvaliacoes}
+                onChange={(e) => setMaxAvaliacoes(e.target.value.replace(/\D/g, ''))}
+                placeholder="sem máximo"
+                aria-label="Máximo de avaliações"
+                className="w-28 rounded-full bg-white px-3 py-1.5 text-[14px] font-bold tabular-nums outline-none focus:ring-2 focus:ring-tinta"
+              />
+              avaliações
+            </span>
+            <span className="mt-1.5 block text-[12px] leading-relaxed text-zinc-600">
+              Abaixo do mínimo costuma ser negócio parado ou recém-aberto. O máximo fica vazio de propósito: até 04/12, quem tinha 350 ou mais respondeu 41%, mais que o dobro dos outros. Para testar um teto, é só preencher.
+            </span>
+          </div>
           <label className="mt-2 flex cursor-pointer items-start gap-3 rounded-[18px] bg-ceu/70 px-4 py-3">
             <input
               type="checkbox"

@@ -61,6 +61,8 @@ export interface Placar {
   automaticas: number;
   porFonte: Linha[];
   porRamo: Linha[];
+  /** leads do Google, pela faixa de avaliações (para decidir o mínimo e o máximo da busca) */
+  porAvaliacoes: Linha[];
   porEstilo: Linha[];
   porJeito: Linha[];
   /** quantas primeiras mensagens já saíram com a marca da abertura (o Placar só sabe destas) */
@@ -176,7 +178,7 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
   const ids = [...porLead.keys()];
   const leads = ids.length
     ? await db()`
-        select id, category, origem, status, proposta, proposta_primeira_em
+        select id, category, origem, status, proposta, proposta_primeira_em, reviews
         from leads where conta_id = ${conta} and id = any(${ids})
       `
     : [];
@@ -184,6 +186,7 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
 
   const fontes = new Map<string, Linha>();
   const ramos = new Map<string, Linha>();
+  const faixas = new Map<string, Linha>();
   const estilos = new Map<string, Linha>();
   const jeitos = new Map<string, Linha>();
   const fuNumero = new Map<string, Linha>();
@@ -222,6 +225,12 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
 
     const f = fonteDe(lead.origem ? String(lead.origem) : null);
     somar(fontes, f.chave, f.rotulo, respondeu, fechou);
+    // faixa de avaliações: só quem veio do Google (Receita e cadastro não têm avaliação)
+    if (f.chave === 'google') {
+      const n = Number(lead.reviews ?? 0);
+      const [k, rot] = n < 16 ? ['1', 'Menos de 16'] : n < 50 ? ['2', '16 a 49'] : n < 150 ? ['3', '50 a 149'] : n < 350 ? ['4', '150 a 349'] : ['5', '350 ou mais'];
+      somar(faixas, k, rot, respondeu, fechou);
+    }
     // ramo do catálogo; fora dos 8 ramos, a própria categoria (engenharia, laudos...) para não virar tudo "Outros"
     const cat = lead.category ? String(lead.category).trim() : '';
     const ramo = ramoDaCategoria(cat || null);
@@ -297,6 +306,7 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
     automaticas,
     porFonte: fechar(fontes),
     porRamo: juntarCauda(fechar(ramos), 12),
+    porAvaliacoes: fechar(faixas, 'chave'),
     porEstilo: fechar(estilos),
     porJeito: fechar(jeitos),
     comMarca,

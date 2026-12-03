@@ -156,6 +156,10 @@ export default async function PaginaPlacar({ searchParams }: { searchParams: Pro
           </Bloco>
         </div>
 
+        <Bloco titulo="Por avaliações no Google" explica="Só os leads da busca do Google. Serve para acertar o mínimo e o máximo de avaliações da busca.">
+          <Tabela linhas={p.porAvaliacoes} vazio="Sem leads do Google abordados no período." />
+        </Bloco>
+
         {/* ------------------------------------------------ abertura */}
         <Bloco
           titulo="Qual abertura traz mais resposta"
