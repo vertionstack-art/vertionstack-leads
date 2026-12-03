@@ -190,7 +190,10 @@ export default function Painel({
   foto,
   lembretesHoje = 0,
   conversas = false,
+  backup = null,
 }: {
+  /** backup no Google Drive que falhou ou está atrasado (lib/backup-estado) */
+  backup?: { titulo: string; detalhe: string } | null;
   /** a conversa guiada do WhatsApp aparece no menu (por enquanto só a conta da Vertion) */
   conversas?: boolean;
   /** lembretes do CRM que vencem hoje ou já passaram */
@@ -219,8 +222,8 @@ export default function Painel({
   const [ordem, setOrdem] = useState<'recentes' | 'nome' | 'avaliacoes' | 'temperatura'>('recentes');
   const [niveis, setNiveis] = useState<Nivel[]>([]);
   // Brasil e exterior em abas separadas: canais, idioma e funil diferentes
-  const [origem, setOrigem] = useState<'brasil' | 'exterior'>('brasil');
-  const [origens, setOrigens] = useState<{ brasil: number; exterior: number }>({ brasil: 0, exterior: 0 });
+  const [origem, setOrigem] = useState<'brasil' | 'receita' | 'exterior'>('brasil');
+  const [origens, setOrigens] = useState<{ brasil: number; receita: number; exterior: number }>({ brasil: 0, receita: 0, exterior: 0 });
   const [emailFiltro, setEmailFiltro] = useState<'' | 'com' | 'sem'>('');
   const [pagina, setPagina] = useState(0);
 
@@ -284,11 +287,12 @@ export default function Painel({
     }
   }, [query]);
 
-  // volta para a aba (Brasil ou Exterior) em que você estava
+  // volta para a aba (Google Maps, Receita ou Exterior) em que você estava
   useEffect(() => {
     try {
+      const salva = localStorage.getItem('vl-origem');
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (localStorage.getItem('vl-origem') === 'exterior') setOrigem('exterior');
+      if (salva === 'exterior' || salva === 'receita') setOrigem(salva);
     } catch {}
   }, []);
 
@@ -608,6 +612,17 @@ export default function Painel({
 
           {/* ------------------------------------------------- avisos */}
           <div className="mt-6 space-y-3 empty:hidden">
+            {backup && (
+              <div role="alert" className="flex items-start gap-2.5 rounded-[20px] bg-rosa px-4 py-3 text-[13.5px] text-red-950">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-700 text-white">
+                  <Bell aria-hidden className="h-4 w-4" />
+                </span>
+                <span>
+                  <b className="block">{backup.titulo}</b>
+                  {backup.detalhe}
+                </span>
+              </div>
+            )}
             {lembretesHoje > 0 && (
               <a
                 href="/crm#para-hoje"
@@ -651,9 +666,9 @@ export default function Painel({
             )}
           </div>
 
-          {/* ---------------------------------- Brasil / Exterior */}
+          {/* ---------------------------- Google Maps / Receita (CNAE) / Exterior */}
           <div role="tablist" aria-label="Origem dos leads" className="mt-8 inline-flex gap-1.5 rounded-full bg-zinc-100 p-1.5">
-            {(['brasil', 'exterior'] as const).map((o) => (
+            {(['brasil', 'receita', 'exterior'] as const).map((o) => (
               <button
                 key={o}
                 type="button"
@@ -671,7 +686,7 @@ export default function Painel({
                 }}
                 className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-5 text-[13.5px] font-extrabold transition-colors ${origem === o ? 'bg-tinta text-white' : 'text-zinc-600 hover:text-tinta'}`}
               >
-                {o === 'brasil' ? 'Brasil' : 'Exterior'}
+                {o === 'brasil' ? 'Google Maps' : o === 'receita' ? 'Receita (CNAE)' : 'Exterior'}
                 <span className={`tabular-nums text-[12px] ${origem === o ? 'text-white/70' : 'text-zinc-400'}`}>{origens[o]}</span>
               </button>
             ))}

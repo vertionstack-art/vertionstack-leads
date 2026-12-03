@@ -30,3 +30,6 @@ Já aplicadas no projeto `vertion-leads` (pphdllprqlrffuxywxmz), nesta ordem:
 - `0035_demo_no_email.sql`: link da demo em cada e-mail do exterior (emails_frios.demo_url), 03/11/2026.
 - `0036_preco_no_email.sql`: valor do site no e-mail do exterior (emails_frios.preco e moeda), 03/11/2026.
 - `0037_envio_marcado.sql`: hora marcada no e-mail do exterior (emails_frios.enviar_em), senha interna do cron (segredos_internos) e pg_cron + pg_net chamando /api/cron/emails?agendados=1 a cada minuto quando há e-mail vencido, 04/11/2026.
+- `0038_whatsapp_conferido.sql`: cache da conferência de WhatsApp dos números da busca por CNAE (zap_conferidos), 02/12/2026.
+- `0039_instagram_da_receita.sql`: o que o botão Procurar Instagram achou para cada CNPJ (cnae_instagram), 02/12/2026.
+- `0040_ideia_do_followup.sql`: qual ideia da biblioteca de follow-up saiu em cada mensagem (conversa_mensagens.ideia), 03/12/2026.

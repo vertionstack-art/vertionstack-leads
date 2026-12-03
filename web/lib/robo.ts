@@ -176,18 +176,21 @@ const CHAMADA_DO_AVISO: Record<string, string> = {
  * de "Avisar também no WhatsApp" (treino do robô): o sócio fica sabendo sem
  * estar no PC. Falhar aqui nunca atrapalha a conversa com o cliente.
  */
-async function avisarNoWhatsapp(conta: string, lead: string, tipo: string, texto: string): Promise<void> {
+export async function avisarNoWhatsapp(conta: string, lead: string, tipo: string, texto: string): Promise<void> {
   if (!evolutionLigada()) return;
   const [c] = await sql()`select robo_config from contas where id = ${conta}`;
   const numeros = numerosParaAvisar(normalizarConfig(c?.robo_config));
   if (!numeros.length) return;
-  const [l] = await sql()`select name, city from leads where conta_id = ${conta} and id = ${lead}`;
+  const [l] = await sql()`select name, city, whatsapp, phone, telefone_tipo from leads where conta_id = ${conta} and id = ${lead}`;
   const nome = String(l?.name || 'Um lead');
+  // link direto para o chat do lead no WhatsApp (pedido do Lucas, 01/12): o sócio clica e já fala com ele
+  const zap = l ? (l.whatsapp as string | null) || (l.telefone_tipo === 'fixo' ? null : numeroWhatsapp(l.phone as string | null)) : null;
   const msg = [
     `🔔 *Vertion Leads*`,
     `*${nome}*${l?.city ? ` (${l.city})` : ''} ${CHAMADA_DO_AVISO[tipo] || 'precisa de você'}.`,
     texto ? `\n${texto.replace(/\s+/g, ' ').trim().slice(0, 300)}` : '',
-    `\nAbrir a conversa: ${SITE}/conversa/${encodeURIComponent(lead)}`,
+    zap ? `\nChamar no WhatsApp: https://wa.me/${zap.replace(/\D/g, '')}` : '',
+    `${zap ? '' : '\n'}Abrir a conversa na ferramenta: ${SITE}/conversa/${encodeURIComponent(lead)}`,
   ].filter(Boolean).join('\n');
   for (const n of numeros) {
     try {

@@ -7,6 +7,7 @@ import Painel from './painel';
 import { lerFoto } from '@/lib/perfil';
 import { quantosLembretesHoje } from '@/lib/eventos';
 import { podeUsarConversa } from '@/lib/conversa-contexto';
+import { avisoDoBackup } from '@/lib/backup-estado';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,8 @@ export default async function Home() {
 
   const foto = await lerFoto(sessao.contaId, sessao.userId);
   const lembretesHoje = await quantosLembretesHoje(sessao.contaId);
+  // backup no Google Drive que falhou ou está atrasado (lib/backup-estado)
+  const backup = avisoDoBackup();
 
-  return <Painel conversas={podeUsarConversa(sessao.email)} usuario={sessao.nome} foto={foto} lembretesHoje={lembretesHoje} />;
+  return <Painel conversas={podeUsarConversa(sessao.email)} usuario={sessao.nome} foto={foto} lembretesHoje={lembretesHoje} backup={backup} />;
 }

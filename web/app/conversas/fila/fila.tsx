@@ -31,13 +31,17 @@ interface Rascunho {
   avisos: string[];
   variacao: string | null;
   anteriores: string[];
+  /** nome com que o lead foi salvo na agenda do celular ao enviar (null = não salvou) */
+  contato?: string | null;
+  /** id da abertura da biblioteca (lib/aberturas) usada neste texto */
+  abertura?: number | null;
 }
 
 const NOVO: Rascunho = { estado: 'espera', texto: '', erro: null, resposta: null, avisos: [], variacao: null, anteriores: [] };
 
 /** erro com o código HTTP da resposta (0 = nem chegou ao servidor) */
 class ErroChamada extends Error {
-  constructor(msg: string, public status: number) {
+  constructor(msg: string, public status: number, public dados: Record<string, unknown> = {}) {
     super(msg);
   }
 }
@@ -50,20 +54,20 @@ async function chamar(url: string, body: unknown, metodo: 'POST' | 'PATCH' = 'PO
     throw new ErroChamada('Sem conexão com o servidor. Confira a internet e tente de novo.', 0);
   }
   const j = await r.json().catch(() => ({ ok: false }));
-  if (!j.ok) throw new ErroChamada(j.erro || 'Não deu certo. Tente de novo.', r.status);
+  if (!j.ok) throw new ErroChamada(j.erro || 'Não deu certo. Tente de novo.', r.status, j);
   return j;
 }
 
 /*
  * Falha que não é culpa do lead: o limite do dia, envios seguidos demais,
- * texto vazio ou com [colchetes], WhatsApp desconectado ou sem internet.
+ * texto vazio ou com [colchetes], texto parecido demais com outro já enviado (409), WhatsApp desconectado ou sem internet.
  * Nesses casos o lead continua na fila. Qualquer outra falha no envio
  * (número recusado pelo WhatsApp, erro no meio do envio, servidor que caiu)
  * descarta o lead: ele sai da fila e não volta mais (pedido do Lucas, 26/11).
  */
 const falhaGeral = (e: unknown) => {
   const st = e instanceof ErroChamada ? e.status : 0;
-  return st === 0 || st === 400 || st === 401 || st === 403 || st === 404 || st === 429 || st === 503;
+  return st === 0 || st === 400 || st === 401 || st === 403 || st === 404 || st === 409 || st === 429 || st === 503;
 };
 
 const base = (id: string) => `/api/conversa/${encodeURIComponent(id)}`;
@@ -86,12 +90,15 @@ function lerGuardado(validos: Set<string>): { marcados: string[]; rascunhos: Rec
 export default function Fila({
   itens,
   enviadasHoje,
+  liberaEmInicial,
   limite,
   whatsappLigado,
   iaLigada,
 }: {
   itens: ItemFila[];
   enviadasHoje: number;
+  /** quando o servidor libera a próxima conversa nova (ISO), ou null */
+  liberaEmInicial: string | null;
   limite: number;
   whatsappLigado: boolean;
   iaLigada: boolean;
@@ -104,7 +111,29 @@ export default function Fila({
   const [ideia, setIdeia] = useState('');
   const [gerandoLote, setGerandoLote] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  // intervalo entre conversas novas (lib/fila): o botão Enviar espera a contagem
+  const [liberaEm, setLiberaEm] = useState<number>(() => (liberaEmInicial ? new Date(liberaEmInicial).getTime() : 0));
+  const [agora, setAgora] = useState(() => Date.now());
+  const faltam = Math.max(0, Math.ceil((liberaEm - agora) / 1000));
+  useEffect(() => {
+    if (liberaEm <= Date.now()) return;
+    const t = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [liberaEm]);
   const parar = useRef(false);
+  const pararAuto = useRef(false);
+  const [automatico, setAutomatico] = useState(false);
+  const [comPausa, setComPausa] = useState(true);
+  const [passo, setPasso] = useState<string | null>(null);
+  const [espera, setEspera] = useState<{ ate: number; motivo: string } | null>(null);
+  const [relatorio, setRelatorio] = useState<string[]>([]);
+  // contagem da espera da fila automática, com décimos
+  const [relogio, setRelogio] = useState(() => Date.now());
+  useEffect(() => {
+    if (!espera) return;
+    const t = setInterval(() => setRelogio(Date.now()), 100);
+    return () => clearInterval(t);
+  }, [espera]);
   const carregou = useRef(false);
 
   // volta o que estava marcado e escrito antes de recarregar a página
@@ -181,7 +210,22 @@ export default function Fila({
   }
 
   // ------------------------------------------------------------ IA
-  async function gerarUma(id: string, outra: boolean) {
+  /*
+   * O lote ajuda a IA a não repetir: vão junto os textos e os jeitos de
+   * começar (variação) já usados nos OUTROS cartões. Quando a geração é em
+   * sequência, quem chama passa o lote atualizado (o estado do React ainda
+   * não mudou entre uma chamada e outra).
+   */
+  function loteAtual(exceto: string) {
+    const outros = marcados.filter((x) => x !== exceto).map((x) => rascunhos[x]).filter(Boolean);
+    return {
+      textos: outros.map((r) => r.texto.trim()).filter(Boolean),
+      variacoes: outros.map((r) => r.variacao).filter((v): v is string => Boolean(v)),
+      aberturas: outros.map((r) => r.abertura).filter((v): v is number => typeof v === 'number'),
+    };
+  }
+
+  async function gerarUma(id: string, outra: boolean, lote = loteAtual(id)): Promise<{ texto: string; variacao: string | null; acao: string; motivo: string } | null> {
     const atual = rascunhos[id] || NOVO;
     mudar(id, { estado: 'gerando', erro: null });
     try {
@@ -191,6 +235,9 @@ export default function Fila({
         pedido: ideia.trim(),
         anteriores: outra ? atual.anteriores : [],
         variacaoAnterior: outra ? atual.variacao : null,
+        lote: lote.textos,
+        variacoesLote: lote.variacoes,
+        aberturasLote: lote.aberturas,
       });
       const r: RespostaCopiloto = j.resposta;
       mudar(id, {
@@ -199,10 +246,14 @@ export default function Fila({
         resposta: r,
         avisos: j.avisos || [],
         variacao: j.variacao?.id || null,
+        abertura: typeof j.abertura?.id === 'number' ? j.abertura.id : null,
         anteriores: [...(outra ? atual.anteriores : []), r.mensagem].filter(Boolean).slice(-6),
       });
+      if (typeof j.abertura?.id === 'number') lote.aberturas.push(j.abertura.id);
+      return { texto: r.mensagem || '', variacao: j.variacao?.id || null, acao: r.acao, motivo: r.leitura || r.por_que || '' };
     } catch (e) {
       mudar(id, { estado: 'erro', erro: (e as Error).message });
+      return null;
     }
   }
 
@@ -213,31 +264,59 @@ export default function Fila({
     if (!fila.length) return;
     setGerandoLote(true);
     parar.current = false;
+    const lote = loteAtual('');
     for (const id of fila) {
       if (parar.current) break;
-      await gerarUma(id, false);
+      const feito = await gerarUma(id, false, lote);
+      if (feito?.texto) lote.textos.push(feito.texto);
+      if (feito?.variacao) lote.variacoes.push(feito.variacao);
     }
     setGerandoLote(false);
   }
 
   // ------------------------------------------------------------ envio
-  async function enviar(id: string) {
-    const r = rascunhos[id];
-    const lead = porId.get(id);
-    if (!r || !lead || bloqueio || r.estado === 'enviando') return;
-    const t = r.texto.trim();
-    if (!t) return;
+  type Resultado =
+    | { tipo: 'ok' }
+    | { tipo: 'parecida'; msg: string }
+    | { tipo: 'esperar'; ate: number; msg: string }
+    | { tipo: 'parar'; msg: string }
+    | { tipo: 'descartada'; msg: string };
+
+  /** manda o texto para o lead e diz o que aconteceu; quem chama decide o resto */
+  async function mandar(id: string, t: string, temIa: boolean): Promise<Resultado> {
     mudar(id, { estado: 'enviando', erro: null });
     try {
-      await chamar(`${base(id)}/enviar`, { texto: t, passo: 'primeira', origemIa: r.resposta ? 'copiloto:abordagem' : null });
+      const j = await chamar(`${base(id)}/enviar`, { texto: t, passo: 'primeira', origemIa: temIa ? 'copiloto:abordagem' : null });
       setHoje((h) => h + 1);
-      mudar(id, { estado: 'enviada' });
+      mudar(id, { estado: 'enviada', texto: typeof j.texto === 'string' ? j.texto : t, contato: typeof j.contatoSalvo === 'string' ? j.contatoSalvo : null });
+      if (j.liberaEm) {
+        setLiberaEm(new Date(j.liberaEm).getTime());
+        setAgora(Date.now());
+      }
+      return { tipo: 'ok' };
     } catch (e) {
       const msg = (e as Error).message;
+      const st = e instanceof ErroChamada ? e.status : 0;
+      if (e instanceof ErroChamada && typeof e.dados.liberaEm === 'string') {
+        const ate = new Date(e.dados.liberaEm).getTime();
+        setLiberaEm(ate);
+        setAgora(Date.now());
+        mudar(id, { estado: 'pronto', erro: null });
+        return { tipo: 'esperar', ate, msg };
+      }
+      if (st === 409) {
+        mudar(id, { estado: 'pronto', erro: msg });
+        return { tipo: 'parecida', msg };
+      }
+      // o envio anterior ainda está saindo: tenta de novo em instantes
+      if (st === 429 && /anterior/i.test(msg)) {
+        mudar(id, { estado: 'pronto', erro: null });
+        return { tipo: 'esperar', ate: Date.now() + 3000, msg };
+      }
       if (falhaGeral(e)) {
         mudar(id, { estado: 'pronto', erro: msg });
         if (/limite/i.test(msg)) setHoje(limite);
-        return;
+        return { tipo: 'parar', msg };
       }
       // não foi: o lead sai da fila de vez (status "descartado")
       try {
@@ -246,7 +325,124 @@ export default function Fila({
       } catch {
         mudar(id, { estado: 'pronto', erro: `${msg} Também não consegui descartar o lead; tente de novo.` });
       }
+      return { tipo: 'descartada', msg };
     }
+  }
+
+  /** o botão Enviar de cada cartão (modo manual) */
+  async function enviar(id: string) {
+    const r = rascunhos[id];
+    const lead = porId.get(id);
+    if (!r || !lead || bloqueio || faltam > 0 || automatico || r.estado === 'enviando') return;
+    const t = r.texto.trim();
+    if (!t) return;
+    await mandar(id, t, Boolean(r.resposta));
+  }
+
+  // ------------------------------------------------------------ fila automática
+  /*
+   * "Iniciar fila" (pedido do Lucas, 02/12): para cada marcado, gera a
+   * abordagem (se ainda não tem), envia e espera um tempo sorteado de 15 a
+   * 60 s, com milésimos, antes do próximo. A cada 6 a 8 envios faz uma pausa
+   * maior (1min30 a 3 min), se a opção estiver ligada. Mensagem parecida
+   * demais com uma enviada (409 do servidor): avisa, gera outra e tenta de
+   * novo, até 3 vezes. Roda neste navegador: fechar a aba para a fila.
+   */
+  const sorteio = (min: number, max: number) => min + Math.random() * (max - min);
+
+  async function esperar(ms: number, motivo: string) {
+    const ate = Date.now() + ms;
+    setEspera({ ate, motivo });
+    while (Date.now() < ate && !pararAuto.current) {
+      await new Promise((r) => setTimeout(r, Math.min(250, Math.max(1, ate - Date.now()))));
+    }
+    setEspera(null);
+  }
+
+  async function iniciarFila() {
+    if (automatico || bloqueio || !iaLigada) return;
+    pararAuto.current = false;
+    setAutomatico(true);
+    setRelatorio([]);
+    const anota = (linha: string) => setRelatorio((r) => [...r.slice(-40), linha]);
+    const lote = loteAtual('');
+    const pendentes = [...ativos];
+    let feitas = hoje;
+    let desdePausa = 0;
+    let proximaPausa = Math.round(sorteio(6, 8));
+    for (let k = 0; k < pendentes.length; k++) {
+      const id = pendentes[k];
+      if (pararAuto.current) break;
+      if (feitas >= limite) {
+        anota(`Chegou ao limite de ${limite} conversas de hoje. Parei.`);
+        break;
+      }
+      const nome = porId.get(id)?.nome || 'lead';
+      let texto = (rascunhos[id]?.texto || '').trim();
+      let temIa = Boolean(rascunhos[id]?.resposta);
+      let tentativas = 0;
+      let fim: Resultado | null = null;
+      while (!pararAuto.current) {
+        if (!texto) {
+          setPasso(`Escrevendo a abordagem para ${nome}…`);
+          const g = await gerarUma(id, tentativas > 0, lote);
+          if (!g || !g.texto.trim()) {
+            anota(`${nome}: a IA não conseguiu escrever agora. Pulei.`);
+            break;
+          }
+          if (g.acao !== 'escrever') {
+            mudar(id, { estado: 'pronto', erro: `A IA sugeriu não mandar: ${g.motivo}` });
+            anota(`${nome}: a IA sugeriu não mandar. Pulei (ficou na lista para você ver).`);
+            break;
+          }
+          texto = g.texto.trim();
+          temIa = true;
+        }
+        setPasso(`Enviando para ${nome}…`);
+        const r = await mandar(id, texto, temIa);
+        if (r.tipo === 'esperar') {
+          await esperar(Math.max(500, r.ate - Date.now()), 'o intervalo mínimo do servidor');
+          continue;
+        }
+        if (r.tipo === 'parecida' && tentativas < 3) {
+          tentativas++;
+          anota(`${nome}: ficou parecida com uma mensagem já enviada. Gerando outra (${tentativas} de 3)…`);
+          texto = '';
+          continue;
+        }
+        fim = r;
+        break;
+      }
+      setPasso(null);
+      if (!fim) continue;
+      if (fim.tipo === 'ok') {
+        feitas++;
+        desdePausa++;
+        lote.textos.push(texto);
+        anota(`✓ ${nome}`);
+      } else if (fim.tipo === 'parecida') {
+        anota(`${nome}: continuou parecida depois de 3 tentativas. Pulei (ficou na lista).`);
+      } else if (fim.tipo === 'descartada') {
+        anota(`${nome}: não foi (${fim.msg}). Lead descartado.`);
+      } else {
+        anota(`Parei: ${fim.msg}`);
+        break;
+      }
+      // a espera antes do próximo (não espera depois do último)
+      const restaAlguem = k + 1 < pendentes.length && feitas < limite;
+      if (!restaAlguem || pararAuto.current) continue;
+      if (fim.tipo === 'ok' && comPausa && desdePausa >= proximaPausa) {
+        desdePausa = 0;
+        proximaPausa = Math.round(sorteio(6, 8));
+        await esperar(sorteio(90_000, 180_000), 'pausa maior, como gente faz');
+      } else {
+        await esperar(fim.tipo === 'ok' ? sorteio(15_000, 60_000) : sorteio(3_000, 8_000), 'antes da próxima');
+      }
+    }
+    setPasso(null);
+    setEspera(null);
+    setAutomatico(false);
+    anota(pararAuto.current ? 'Fila parada por você.' : 'Fila terminada.');
   }
 
   const pct = Math.min(100, Math.round((hoje / limite) * 100));
@@ -273,6 +469,46 @@ export default function Fila({
           <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" /> {bloqueio}
         </p>
       )}
+      {!bloqueio && !automatico && faltam > 0 && (
+        <p aria-live="polite" className="flex items-start gap-2 rounded-[18px] bg-white px-4 py-3 text-[13px] font-semibold text-zinc-700 ring-1 ring-inset ring-zinc-200">
+          <Loader2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+          Próxima conversa liberada em {faltam} s. Mandar várias no mesmo segundo é o que o WhatsApp bloqueia como spam.
+        </p>
+      )}
+      {(automatico || relatorio.length > 0) && (
+        <section aria-live="polite" className="rounded-[24px] bg-lavanda p-4 md:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-[15px] font-extrabold">
+              {automatico ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <Check aria-hidden className="h-4 w-4" />}
+              {automatico ? 'Fila automática rodando' : 'Fila automática'}
+            </p>
+            {automatico && (
+              <button
+                type="button"
+                onClick={() => (pararAuto.current = true)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-4 text-[13px] font-extrabold ring-1 ring-inset ring-zinc-300 transition-colors hover:bg-zinc-100"
+              >
+                <X aria-hidden className="h-4 w-4" /> Parar
+              </button>
+            )}
+          </div>
+          {passo && <p className="mt-2 text-[13.5px] font-bold text-zinc-800">{passo}</p>}
+          {espera && (
+            <p className="mt-2 text-[13.5px] font-bold text-zinc-800">
+              Próximo envio em <span className="tabular-nums">{Math.max(0, (espera.ate - relogio) / 1000).toFixed(1).replace('.', ',')} s</span>
+              <span className="font-semibold text-zinc-600"> ({espera.motivo})</span>
+            </p>
+          )}
+          {automatico && <p className="mt-1 text-[12px] font-semibold text-zinc-600">Deixe esta aba aberta: fechar ou recarregar a página para a fila.</p>}
+          {relatorio.length > 0 && (
+            <ul className="mt-3 max-h-48 space-y-0.5 overflow-auto rounded-[14px] bg-white/70 px-3 py-2 text-[12.5px] font-semibold text-zinc-700">
+              {relatorio.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {aviso && <p role="status" className="text-[13px] font-bold text-amber-900">{aviso}</p>}
 
       {/* 1. os marcados: gerar e enviar */}
@@ -280,11 +516,23 @@ export default function Fila({
         <section className="rounded-[24px] bg-white p-4 ring-1 ring-inset ring-zinc-200 md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-[17px] font-extrabold">Para enviar</h2>
+            <div className="flex flex-wrap items-center gap-2">
+            {iaLigada && (
+              <button
+                type="button"
+                onClick={automatico ? () => (pararAuto.current = true) : iniciarFila}
+                disabled={!automatico && (Boolean(bloqueio) || gerandoLote || !ativos.length)}
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-roxo-700 px-5 text-[14px] font-extrabold text-white transition-colors hover:bg-roxo-800 disabled:opacity-40"
+              >
+                {automatico ? <X aria-hidden className="h-4 w-4" /> : <Send aria-hidden className="h-4 w-4" />}
+                {automatico ? 'Parar fila' : `Iniciar fila (${ativos.length})`}
+              </button>
+            )}
             {iaLigada && (
               <button
                 type="button"
                 onClick={gerandoLote ? () => (parar.current = true) : gerarTodas}
-                disabled={!gerandoLote && !semTexto.length}
+                disabled={automatico || (!gerandoLote && !semTexto.length)}
                 className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-tinta px-5 text-[14px] font-extrabold text-white transition-colors hover:bg-tinta-70 disabled:opacity-40"
               >
                 {gerandoLote ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <Sparkles aria-hidden className="h-4 w-4" />}
@@ -295,7 +543,19 @@ export default function Fila({
                     : 'Todas geradas'}
               </button>
             )}
+            </div>
           </div>
+          {iaLigada && (
+            <label className="mt-2 flex items-center gap-2 text-[12.5px] font-semibold text-zinc-700">
+              <input type="checkbox" checked={comPausa} onChange={(e) => setComPausa(e.target.checked)} disabled={automatico} className="h-4 w-4 accent-current" />
+              Na fila automática, fazer uma pausa maior (1min30 a 3 min) a cada 6 a 8 envios
+            </label>
+          )}
+          {iaLigada && !automatico && (
+            <p className="mt-1 text-[12px] font-semibold text-zinc-500">
+              &quot;Iniciar fila&quot; escreve a abordagem de cada marcado, envia e espera de 15 a 60 segundos (sorteado) antes do próximo. Dá para parar a qualquer momento.
+            </p>
+          )}
 
           {/* tom e ideia valem para as próximas que a IA escrever */}
           {iaLigada && (
@@ -409,17 +669,17 @@ export default function Fila({
                     <button
                       type="button"
                       onClick={() => enviar(id)}
-                      disabled={ocupado || !r.texto.trim() || Boolean(bloqueio)}
+                      disabled={ocupado || automatico || !r.texto.trim() || Boolean(bloqueio) || faltam > 0}
                       className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-tinta px-6 text-[14.5px] font-extrabold text-white transition-colors hover:bg-tinta-70 disabled:opacity-40"
                     >
                       {r.estado === 'enviando' ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <Send aria-hidden className="h-4 w-4" />}
-                      Enviar
+                      {faltam > 0 ? `Aguarde ${Math.floor(faltam / 60)}:${String(faltam % 60).padStart(2, '0')}` : 'Enviar'}
                     </button>
                     {iaLigada && (
                       <button
                         type="button"
                         onClick={() => gerarUma(id, Boolean(r.texto))}
-                        disabled={ocupado || gerandoLote}
+                        disabled={ocupado || gerandoLote || automatico}
                         className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full bg-white px-4 text-[13px] font-bold ring-1 ring-inset ring-zinc-200 transition-colors hover:bg-zinc-100 disabled:opacity-40"
                       >
                         {r.texto ? <RotateCcw aria-hidden className="h-4 w-4" /> : <Sparkles aria-hidden className="h-4 w-4" />}
@@ -443,6 +703,9 @@ export default function Fila({
             {enviados.map((id) => (
               <li key={id} className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-[12.5px] font-bold text-emerald-950">
                 <Check aria-hidden className="h-3.5 w-3.5" /> {porId.get(id)?.nome}
+                <span className="font-semibold text-emerald-800/80">
+                  {rascunhos[id]?.contato ? `· salvo na agenda como “${rascunhos[id]?.contato}”` : '· não salvou na agenda'}
+                </span>
               </li>
             ))}
           </ul>

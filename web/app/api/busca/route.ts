@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { exigirSessao, origemConfere, recusarOrigem } from '@/lib/auth';
 import { idsNovos, normalizarLead, salvarLeads } from '@/lib/db';
 import {
-  anotarBusca, buscaLigada, buscarPagina, chamadasDeHoje, chaveDaPergunta, contarChamada,
+  anotarBusca, buscaLigada, buscarPagina, chamadasDeHoje, chaveDaPergunta, contarChamada, naVezDoGoogle,
   ErroGoogle, memoriaDaBusca, somarLeads, tetoDiario, tetoMensal, usoDoMes,
 } from '@/lib/google-places';
 import { estourou } from '@/lib/limite';
@@ -122,14 +122,29 @@ export async function POST(req: Request) {
 
   let resultado;
   try {
-    try {
-      resultado = await buscarPagina(pergunta, token, pais?.id ?? 'BR');
-    } catch (e) {
-      // token guardado que o Google não aceita mais: recomeça do começo
-      if (!retomada || !(e instanceof ErroGoogle) || e.status !== 400) throw e;
-      retomada = false;
-      resultado = await buscarPagina(pergunta, null, pais?.id ?? 'BR');
+    // uma chamada por vez, com o teto conferido na vez dela; a contagem entra antes de soltar a próxima
+    const vez = await naVezDoGoogle(async () => {
+      let r;
+      try {
+        r = await buscarPagina(pergunta, token, pais?.id ?? 'BR');
+      } catch (e) {
+        // token guardado que o Google não aceita mais: recomeça do começo
+        if (!retomada || !(e instanceof ErroGoogle) || e.status !== 400) throw e;
+        retomada = false;
+        r = await buscarPagina(pergunta, null, pais?.id ?? 'BR');
+      }
+      // conta a chamada já, antes de qualquer coisa que possa falhar: o Google cobrou
+      await contarChamada(contaId, r.comercios.length, 0);
+      return r;
+    });
+    if (!vez.ok) {
+      return erro(
+        vez.motivo === 'mes' ? 'A busca pelo Google chegou ao limite deste mês. Volta a funcionar no dia 1º.' : 'A busca pelo Google chegou ao limite de hoje. Volta a funcionar amanhã.',
+        503,
+        { fim: true },
+      );
     }
+    resultado = vez.valor;
   } catch (e) {
     if (e instanceof ErroGoogle) return erro(e.message, e.status === 429 ? 429 : 502);
     console.error('[busca]', e);
@@ -139,8 +154,6 @@ export async function POST(req: Request) {
   const paginaAtual = !pagina && !retomada ? 1 : (memoria?.paginas ?? 0) + 1;
   if (!resultado.comercios.length || resultado.proxima === token || paginaAtual >= MAX_PAGINAS) resultado.proxima = null;
   await anotarBusca(contaId, chave, resultado.proxima, !pagina && !retomada);
-  // conta a chamada já, antes de qualquer coisa que possa falhar: o Google cobrou
-  await contarChamada(contaId, resultado.comercios.length, 0);
 
   // "Centro, Gurupi, TO" vira "Gurupi, TO": cidade com a UF, sem o bairro
   const partes = local.split(',').map((p) => p.trim()).filter(Boolean);

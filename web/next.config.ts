@@ -27,6 +27,8 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // DuckDB (busca por CNAE na base da Receita, lib/cnae-base) é módulo nativo: fica fora do bundle
+  serverExternalPackages: ['@duckdb/node-api', '@duckdb/node-bindings'],
   async headers() {
     return [
       {

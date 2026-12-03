@@ -153,6 +153,109 @@ export async function enviarTexto(numero: string, texto: string, digitando = 0):
   return { id: j?.key?.id || null };
 }
 
+const MINUSCULAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'para', 'a', 'o', 'com']);
+
+/**
+ * O nome do lead do jeito que fica bonito na agenda: corta o que vem depois de
+ * " - " ou " | " (o Google Maps junta serviço e cidade no nome) e tira o
+ * CAIXA ALTA. "GJ ENGENHARIA DE PERÍCIAS - LAUDOS TÉCNICOS" vira
+ * "GJ Engenharia de Perícias".
+ */
+export function nomeParaAgenda(nome: string): string {
+  let n = nome.replace(/\s+/g, ' ').trim();
+  n = n.split(/\s+[-–—|•·]\s+/)[0].trim() || n;
+  // "Palomina Wine Bar: Vinhos, Adega, Petiscos" → "Palomina Wine Bar"
+  n = n.split(/\s*:\s+/)[0].trim() || n;
+  // nome longo com lista depois da vírgula: fica o que vem antes ("Casa Tão Longe, Tão Perto" é curto e fica inteiro)
+  if (n.length > 32 && n.includes(',')) n = n.split(',')[0].trim() || n;
+  const letras = n.replace(/[^A-Za-zÀ-ÿ]/g, '');
+  const maiusculas = letras.replace(/[^A-ZÀ-Þ]/g, '').length;
+  if (letras.length > 3 && maiusculas / letras.length > 0.7) {
+    n = n
+      .toLowerCase()
+      .split(' ')
+      // palavra do meio tipo "de"/"da" fica minúscula; sigla sem vogal ("GJ", "QST") volta a ser maiúscula
+      .map((p, i) => (i > 0 && MINUSCULAS.has(p) ? p : p.length <= 4 && /^[b-df-hj-np-tv-z]+$/.test(p) ? p.toUpperCase() : p.charAt(0).toUpperCase() + p.slice(1)))
+      .join(' ');
+  }
+  return n.slice(0, 60).trim();
+}
+
+/**
+ * Salva o número na agenda do celular conectado, com o nome do lead (rota
+ * /chat/saveContact, acrescentada por nós na imagem da Evolution:
+ * vertion-whatsapp/baileys-corrigido/patch-salvar-contato.js).
+ */
+export async function salvarContato(numero: string, nome: string): Promise<void> {
+  await chamar('POST', `/chat/saveContact/${instancia()}`, { number: numero.replace(/\D/g, ''), name: nomeParaAgenda(nome) });
+}
+
+/**
+ * Pergunta ao WhatsApp quais números têm conta (rota /chat/whatsappNumbers).
+ * Não manda nada para ninguém. Devolve, para cada número pedido, o número
+ * de verdade da conta (o WhatsApp corrige o "9" a mais ou a menos dos
+ * celulares antigos) ou null quando não tem WhatsApp.
+ *
+ * Usado ao cadastrar leads da busca por CNAE, que vêm da Receita com
+ * celular de 8 dígitos. Em lotes pequenos: consulta em massa também chama
+ * atenção do WhatsApp.
+ */
+export async function quemTemWhatsapp(numeros: string[]): Promise<Map<string, string | null>> {
+  const saida = new Map<string, string | null>();
+  const lista = [...new Set(numeros.map((n) => n.replace(/\D/g, '')).filter(Boolean))];
+  for (let i = 0; i < lista.length; i += 25) {
+    const lote = lista.slice(i, i + 25);
+    const r = await chamar<{ exists?: boolean; jid?: string; number?: string }[]>('POST', `/chat/whatsappNumbers/${instancia()}`, { numbers: lote });
+    for (const n of lote) saida.set(n, null);
+    for (const x of Array.isArray(r) ? r : []) {
+      const pedido = String(x.number || '').replace(/\D/g, '');
+      const real = String(x.jid || '').split('@')[0].replace(/\D/g, '');
+      if (!pedido) continue;
+      // o WhatsApp pode devolver o número sem o 9 (conta antiga): acha o pedido correspondente
+      const chave = saida.has(pedido) ? pedido : lote.find((n) => n.slice(-8) === pedido.slice(-8)) || pedido;
+      saida.set(chave, x.exists && real ? real : null);
+    }
+    if (i + 25 < lista.length) await new Promise((ok) => setTimeout(ok, 1500 + Math.random() * 1500));
+  }
+  return saida;
+}
+
+export interface PerfilComercial {
+  /** o número é WhatsApp Business */
+  business: boolean;
+  categoria: string | null;
+  descricao: string | null;
+  email: string | null;
+  sites: string[];
+  endereco: string | null;
+}
+
+/**
+ * O perfil comercial do WhatsApp Business de um número (rota
+ * /chat/fetchBusinessProfile; não manda nada para ninguém). Quem usa o
+ * WhatsApp Business às vezes preenche site, Instagram, e-mail e categoria.
+ * Número de WhatsApp comum volta com business = false.
+ */
+export async function perfilComercial(numero: string): Promise<PerfilComercial> {
+  const j = await chamar<{
+    isBusiness?: boolean;
+    category?: string;
+    description?: string;
+    email?: string;
+    website?: string[] | string;
+    address?: string;
+  }>('POST', `/chat/fetchBusinessProfile/${instancia()}`, { number: numero.replace(/\D/g, '') });
+  const sites = (Array.isArray(j?.website) ? j.website : j?.website ? [j.website] : []).map(String).filter(Boolean);
+  return {
+    business: Boolean(j?.isBusiness),
+    categoria: j?.category || null,
+    descricao: j?.description || null,
+    email: j?.email || null,
+    sites,
+    endereco: j?.address || null,
+  };
+}
+
 /** marca as mensagens do cliente como lidas (os dois tiques azuis), antes de o robô responder */
 export async function marcarComoLida(numero: string, ids: string[]): Promise<void> {
   if (!ids.length) return;

@@ -37,7 +37,34 @@ export interface DadosCnpj {
   /** o que sugerir na proposta, já traduzido para os campos de lá */
   porteSugerido: Porte;
   formalizacaoSugerida: Formalizacao;
-  fonte: 'brasilapi' | 'receitaws';
+  fonte: 'brasilapi' | 'receitaws' | 'receita-local';
+  /** contato que a Receita tem (02/12: a importação de lista de CNPJ cria o lead com isso) */
+  telefones?: string[];
+  email?: string | null;
+  endereco?: string | null;
+  cep?: string | null;
+  mei?: boolean;
+  /** sócios (quadro societário), só o nome e a qualificação */
+  socios?: { nome: string; qualificacao: string | null }[];
+}
+
+/** "2134567890" / "(21) 3456-7890 / (21) 9876-5432" → ["(21) 3456-7890", …] */
+function telefonesDe(...brutos: unknown[]): string[] {
+  const saida: string[] = [];
+  for (const b of brutos) {
+    for (const parte of String(b ?? '').split('/')) {
+      const d = parte.replace(/\D/g, '');
+      if (d.length < 10 || d.length > 11) continue;
+      const fmt = d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+      if (!saida.includes(fmt)) saida.push(fmt);
+    }
+  }
+  return saida;
+}
+
+function juntarEndereco(...partes: unknown[]): string | null {
+  const t = partes.map((p) => String(p ?? '').trim()).filter(Boolean).join(', ');
+  return t || null;
 }
 
 /** aceita "12.345.678/0001-95" ou só os dígitos */
@@ -77,7 +104,7 @@ export function formatarCnpj(bruto: string): string {
   return `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}`;
 }
 
-function anosDesde(iso: string | null): number | null {
+export function anosDesde(iso: string | null): number | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
@@ -93,7 +120,7 @@ function anosDesde(iso: string | null): number | null {
  * Errar para baixo é mais seguro: proposta cara demais some sem resposta,
  * enquanto proposta barata ainda pode ser renegociada.
  */
-function classificar(porteReceita: string | null, capital: number | null, mei: boolean, simples: boolean) {
+export function classificar(porteReceita: string | null, capital: number | null, mei: boolean, simples: boolean) {
   const p = (porteReceita || '').toUpperCase();
   const cap = capital ?? 0;
 
@@ -145,6 +172,20 @@ async function pelaBrasilApi(c: string): Promise<DadosCnpj | null> {
     porteSugerido: porte,
     formalizacaoSugerida: formalizacao,
     fonte: 'brasilapi',
+    telefones: telefonesDe(d.ddd_telefone_1, d.ddd_telefone_2),
+    email: ((d.email as string) || '').trim().toLowerCase() || null,
+    endereco: juntarEndereco(
+      [d.descricao_tipo_de_logradouro, d.logradouro].filter(Boolean).join(' '),
+      d.numero,
+      d.complemento,
+      d.bairro,
+    ),
+    cep: (d.cep as string) || null,
+    mei,
+    socios: ((d.qsa as { nome_socio?: string; qualificacao_socio?: string }[] | undefined) || [])
+      .map((q) => ({ nome: String(q.nome_socio || '').trim(), qualificacao: q.qualificacao_socio || null }))
+      .filter((q) => q.nome)
+      .slice(0, 10),
   };
 }
 
@@ -187,6 +228,15 @@ async function pelaReceitaWs(c: string): Promise<DadosCnpj | null> {
     fonte: 'receitaws',
     porteSugerido: porte,
     formalizacaoSugerida: formalizacao,
+    telefones: telefonesDe(d.telefone),
+    email: ((d.email as string) || '').trim().toLowerCase() || null,
+    endereco: juntarEndereco(d.logradouro, d.numero, d.complemento, d.bairro),
+    cep: (d.cep as string) || null,
+    mei,
+    socios: ((d.qsa as { nome?: string; qual?: string }[] | undefined) || [])
+      .map((q) => ({ nome: String(q.nome || '').trim(), qualificacao: q.qual || null }))
+      .filter((q) => q.nome)
+      .slice(0, 10),
   };
 }
 

@@ -52,6 +52,12 @@ export interface EntradaCopiloto {
   /** "entrada R$ 590,00, mensalidade R$ 60,00" (só da proposta) */
   valores: string | null;
   links: string[];
+  /**
+   * Abertura sorteada da biblioteca (lib/aberturas), já preenchida: o 1º
+   * balão e o começo do 2º. Quando vem, a IA escreve só a continuação do 2º
+   * balão (a pesquisa sobre a empresa e a pergunta).
+   */
+  aberturaPronta?: { balao1: string; apresentacao: string; pesquisa?: string; pergunta?: string } | null;
 }
 
 /** jeitos de começar uma abordagem sem pedido do vendedor; cada clique sorteia um diferente */
@@ -62,10 +68,20 @@ export const VARIACOES: { id: string; rotulo: string; texto: string }[] = [
   { id: 'curta', rotulo: 'Bem curta', texto: 'curtíssima, 2 frases: quem você é e uma pergunta que peça licença para mandar uma ideia.' },
   { id: 'responsavel', rotulo: 'Pelo responsável', texto: 'pergunte de forma leve se fala com quem cuida da divulgação/site, dizendo em meia frase o motivo.' },
   { id: 'cliente', rotulo: 'Olhar do cliente', texto: 'fale do ponto de vista de quem procura esse serviço na cidade e quer entrar em contato, ligando a um fato da ficha.' },
+  { id: 'achei', rotulo: 'Como achei vocês', texto: 'conte em meia frase como chegou até o lead (pesquisando o ramo dele na cidade, pelo Google), só se for verdade pela ficha, e emende uma pergunta leve sobre o negócio.' },
+  { id: 'duvida', rotulo: 'Dúvida genuína', texto: 'comece com uma dúvida real de quem seria cliente (ex.: se dá para marcar/pedir pelo WhatsApp, se atendem em tal região), e só depois diga quem você é.' },
+  { id: 'ideia', rotulo: 'Tive uma ideia', texto: 'diga que teve uma ideia para a presença online deles e peça licença para mandar, sem contar a ideia ainda.' },
+  { id: 'licenca', rotulo: 'Pede um minuto', texto: 'seja respeitoso com o tempo: pergunte se pode tomar 1 minuto, dizendo o assunto em poucas palavras.' },
+  { id: 'cidade', rotulo: 'Da cidade', texto: 'cite a cidade e o ramo do lead e pergunte algo sobre o negócio ali (há quanto tempo atendem, como o pessoal da cidade costuma achar vocês).' },
+  { id: 'canal', rotulo: 'Canal certo', texto: 'pergunte se este WhatsApp é o melhor lugar para falar sobre a divulgação/site deles, ou se tem outra pessoa ou outro número para isso.' },
+  { id: 'destaque', rotulo: 'O que diferencia', texto: 'pergunte, com curiosidade, o que faz os clientes escolherem eles e não outro do mesmo ramo na cidade; nada de afirmar algo sobre concorrentes.' },
 ];
 
-export function sortearVariacao(anterior: string | null) {
-  const possiveis = VARIACOES.filter((v) => v.id !== anterior);
+/** sorteia um jeito de começar fora de `evitar` (os do mesmo lote e o da vez anterior); se todos já foram, qualquer um */
+export function sortearVariacao(evitar: (string | null)[] | string | null) {
+  const lista = new Set(Array.isArray(evitar) ? evitar : [evitar]);
+  const livres = VARIACOES.filter((v) => !lista.has(v.id));
+  const possiveis = livres.length ? livres : VARIACOES;
   return possiveis[Math.floor(Math.random() * possiveis.length)];
 }
 
@@ -89,7 +105,7 @@ const TAREFA_TEXTO: Record<Tarefa, string> = {
   resposta:
     'Resposta à última mensagem do cliente. Primeiro entenda o que ele quis dizer (dúvida, interesse, objeção, recusa, pergunta de preço, só educação). Responda isso antes de puxar qualquer próximo passo. Não recomece a apresentação.',
   followup:
-    'Retomar uma conversa parada, sem se apresentar de novo. Precisa de um motivo legítimo (informação útil, pergunta melhor, ângulo novo, retorno combinado). Proibido "passando", "só lembrando", "conseguiu ver", cobrança ou repetir a oferta com outras palavras. 1 ou 2 frases.',
+    'FOLLOW-UP para quem recebeu a nossa mensagem e não respondeu. Tom de vendedor confiante, direto, um "X1": sem rodeio, sem pedir desculpa, sem "só passando" e sem "não sei se você viu". Pode lembrar em meia frase que mandou mensagem antes, mas só se o "COMO COMEÇAR" pedir, e nunca do mesmo jeito dos follow-ups em <ja_usadas>; depois bata na dor: mais clientes para o negócio dele, usando a palavra do ramo (pacientes, alunos, agenda cheia, pedidos de orçamento...). Termine com UMA pergunta curta e provocativa, fácil de responder com sim ou não, de preferência no formato que o dono da Vertion usa: "Não faz sentido pra você ter mais pacientes chegando todo mês?", "Você não quer mais alunos fechando matrícula?", "Faz sentido ficar sem mais clientes te procurando?". Nunca escreva "Sim ou não?" no fim, nem "o que acha?". NÃO se apresente de novo, NÃO cumprimente com textão, NÃO repita a primeira mensagem com outras palavras. Proibido: prometer resultado ou número ("vou te trazer 50 clientes"), inventar fato, ironia, culpa, ofensa, CAIXA ALTA, mais de 1 emoji, travessão. 1 ou 2 frases curtas, como gente fala no WhatsApp.',
   audio:
     'Roteiro de ÁUDIO de WhatsApp para o vendedor gravar: 20 a 40 segundos falados, frases curtas, jeito de falar (não de escrever), sem emoji, sem link, sem lista. Pode ter "é..." e pausas naturais. Mesmo objetivo que uma mensagem de texto neste estágio.',
   email:
@@ -154,18 +170,37 @@ ${cfg.sobre.trim() ? `\nSobre a empresa: ${cfg.sobre.trim().slice(0, 600)}` : ''
 - "confirmar_com_voce": falta informação que só o vendedor tem (preço, prazo, horário, condição).`;
 }
 
+/**
+ * A abordagem com a abertura da biblioteca: o cumprimento e a apresentação já
+ * estão escritos; a IA mostra que pesquisou a empresa (só com fatos da ficha)
+ * e termina com uma pergunta. Pedido do Lucas em 02/12: passar "intimidade",
+ * dizer onde achou, a nota, o que viu.
+ */
+function tarefaComAbertura(a: { balao1: string; apresentacao: string; pesquisa?: string; pergunta?: string }): string {
+  return [
+    'PRIMEIRA mensagem de WhatsApp para alguém que ainda não conhece o vendedor. Objetivo: abrir conversa, não fechar venda.',
+    `A abertura JÁ ESTÁ ESCRITA e vai antes do seu texto: 1º balão = "${a.balao1}"; o 2º balão começa com "${a.apresentacao}".`,
+    'Escreva SÓ a continuação do 2º balão, em UMA mensagem (sem linha em branco): NÃO cumprimente, NÃO se apresente de novo, NÃO repita a apresentação.',
+    'Mostre que você pesquisou a empresa, com 1 ou 2 fatos REAIS dos Fatos da ficha: onde achou (no Google, no Google Maps, no Instagram, se for verdade), a nota e o número de avaliações quando existirem, ou algo concreto que viu no site ou no perfil. Se a ficha não tem nota do Google (lead achado pela Receita Federal), NUNCA diga que viu a empresa no Google ou nas avaliações: use o que as notas contam (tempo de empresa, bairro, ramo). Nunca diga que achou o número na Receita. Cite o nome da empresa só se ainda não estiver na abertura.',
+    a.pesquisa ? `Jeito de mostrar a pesquisa DESTA vez (adapte ao que a ficha tem de verdade; se o fato não existir, use outro fato real): ${a.pesquisa}.` : '',
+    a.pergunta ? `Pergunta final DESTA vez (com suas palavras, uma só): pergunte ${a.pergunta}.` : 'Termine com UMA pergunta fácil sobre o negócio.',
+    'Não use a fórmula "Vi que a X tem N de nota no Google com M avaliações" nem "Como é que a maioria dos clientes costuma": escreva do seu jeito. 2 ou 3 frases no total, sem pedir para o lead avaliar o próprio site, sem travessão.',
+    'O texto tem que encaixar logo depois da apresentação, como continuação natural da mesma mensagem.',
+  ].join(' ');
+}
+
 export function pedidoCopiloto(e: EntradaCopiloto): string {
   const ultimas = e.conversa.slice(-24);
   return [
-    `<tarefa>${TAREFA_TEXTO[e.tarefa]}</tarefa>`,
+    `<tarefa>${e.aberturaPronta && e.tarefa === 'abordagem' && !e.conversa.length ? tarefaComAbertura(e.aberturaPronta) : TAREFA_TEXTO[e.tarefa]}</tarefa>`,
     e.pedido.trim()
       ? `<pedido_do_vendedor>${e.pedido.trim().slice(0, 500)}</pedido_do_vendedor>\nInterprete o pedido como estratégia: siga a intenção dele. O que ele afirma ter visto no lead vale como fato e manda mais que a ficha (se ele diz que o site está bom, não fale de problema no site). Não acrescente defeito ou elogio que ele não disse.`
-      : e.tarefa === 'abordagem' && e.variacao
+      : (e.tarefa === 'abordagem' || e.tarefa === 'followup') && e.variacao
         ? `<variacao>Para não ficar repetitivo, desta vez experimente: ${e.variacao}</variacao>`
         : null,
     AJUSTE_TOM[e.tom] || null,
     `<lead>${e.tipoLead === 'pessoa' ? 'Pessoa' : 'Empresa'}: ${e.nomeLead}</lead>`,
-    `<apresentacao>Quando se apresentar: "Aqui é ${e.quem}, da ${e.empresa}" (ou "Sou ${e.quem}, da ${e.empresa}"). Cumprimento da hora, se usar: "${saudacao()}".</apresentacao>`,
+    e.aberturaPronta ? null : `<apresentacao>Quando se apresentar, varie o jeito (escolha um que não esteja nas <ja_usadas>): "Aqui é ${e.quem}, da ${e.empresa}", "Sou ${e.quem}, da ${e.empresa}", "Me chamo ${e.quem.replace(/^(o|a) /, '')} e trabalho na ${e.empresa}", "${e.quem.replace(/^(o|a) /, '').replace(/^./, (c) => c.toUpperCase())} aqui, da ${e.empresa}", "Falo da ${e.empresa}, sou ${e.quem}". Cumprimento da hora, se usar: "${saudacao()}".</apresentacao>`,
     fichaEmTexto(e.ficha),
     `Prévia: ${e.previa || 'não existe'} | Proposta: ${e.proposta || 'não existe'}${e.valores ? ` | Valores da proposta: ${e.valores}` : ''}`,
     `<links_permitidos>${e.links.join(' ') || 'nenhum'}</links_permitidos>`,
@@ -177,7 +212,7 @@ export function pedidoCopiloto(e: EntradaCopiloto): string {
         ]
       : ['(nenhuma mensagem ainda)']),
     '</conversa>',
-    e.anteriores.length ? `<ja_usadas>\n${e.anteriores.slice(-5).map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 240)}`).join('\n')}\n</ja_usadas>` : null,
+    e.anteriores.length ? `<ja_usadas>\nJá escritas ou enviadas (para este ou para OUTROS leads). A sua tem que ser diferente de todas: outra abertura, outro jeito de se apresentar, outro motivo e outra pergunta no fim. Não repita frases.\n${e.anteriores.slice(-8).map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 240)}`).join('\n')}\n</ja_usadas>` : null,
     `Data de hoje: ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`,
   ]
     .filter(Boolean)

@@ -44,7 +44,7 @@ export function filtrosDaUrl(url: URL): Filtros {
     siteQuebrado: url.searchParams.get('quebrado') === '1',
     responsavel: texto(url.searchParams.get('de'), 60),
     temperatura: lista(url.searchParams.get('temp'), NIVEIS),
-    origem: url.searchParams.get('origem') === 'exterior' ? 'exterior' : url.searchParams.get('origem') === 'brasil' ? 'brasil' : undefined,
+    origem: (['brasil', 'receita', 'exterior'] as const).find((o) => o === url.searchParams.get('origem')),
     email: url.searchParams.get('email') === 'com' ? 'com' : url.searchParams.get('email') === 'sem' ? 'sem' : undefined,
     limit: Math.min(Math.max(Number(url.searchParams.get('limit')) || 200, 1), 2000),
     offset: Math.max(Number(url.searchParams.get('offset')) || 0, 0),

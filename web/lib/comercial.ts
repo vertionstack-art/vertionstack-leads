@@ -133,7 +133,9 @@ export const PEDIU_PARAR = /(n[ãa]o\s+(me\s+)?(mande|mandem|envie|chame|ligue|p
 /** recusa clara (respeitar, sem insistir); diferente de "agora não" */
 export const SEM_INTERESSE = /(n[ãa]o\s+(tenho|temos|tem)\s+(nenhum\s+)?interesse|sem\s+interesse|n[ãa]o\s+(me\s+)?interessa|n[ãa]o\s+(precisamos|preciso)\s+(disso|de\s+site|de\s+nada)|j[áa]\s+resolvemos|obrigad[oa],?\s+mas\s+n[ãa]o)/i;
 
-const dias = (de: string, ate = Date.now()) => Math.max(0, Math.floor((ate - new Date(de).getTime()) / 86_400_000));
+/** dias do calendário (horário de Brasília) entre duas datas: ontem às 18h para hoje às 10h é 1 dia */
+const diaBr = (ms: number) => new Date(new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) + 'T00:00:00Z').getTime();
+const diasCalendario = (de: string, ate = Date.now()) => Math.max(0, Math.round((diaBr(ate) - diaBr(new Date(de).getTime())) / 86_400_000));
 
 export function estagioDoLead(l: LeadComercial, conversa: FalaComercial[], agora = Date.now()): IdEstagio {
   const doCliente = conversa.filter((m) => m.autor === 'cliente' && !m.automatica);
@@ -229,21 +231,27 @@ function naoSabemosDe(l: LeadComercial, s: LeituraSite | null, conversa: FalaCom
 function followUpDe(conversa: FalaComercial[], estagio: IdEstagio, agora = Date.now()): FichaComercial['followUp'] {
   const nossas = conversa.filter((m) => m.autor === 'eu');
   const ultimaNossa = nossas[nossas.length - 1];
+  // conta ENVIOS, não balões: a abordagem sai em 2 ou 3 balões seguidos (menos de 3 min entre eles)
   let semResposta = 0;
+  let depois: number | null = null;
   for (let i = conversa.length - 1; i >= 0; i--) {
     const m = conversa[i];
     if (m.autor === 'cliente' && !m.automatica) break;
-    if (m.autor === 'eu') semResposta++;
+    if (m.autor !== 'eu') continue;
+    const t = new Date(m.em).getTime();
+    if (depois === null || depois - t > 3 * 60_000) semResposta++;
+    depois = t;
   }
-  const diasDesdeNossa = ultimaNossa ? dias(ultimaNossa.em, agora) : null;
+  const diasDesdeNossa = ultimaNossa ? diasCalendario(ultimaNossa.em, agora) : null;
   if (estagio === 'pediu_parar') return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'Ele pediu para não ser mais contatado. Não mande nada de venda.' };
   if (estagio === 'sem_interesse') return { diasDesdeNossa, semResposta, podeMandar: semResposta === 0, recomendacao: 'Disse que não tem interesse: no máximo um agradecimento curto, sem insistir.' };
   if (estagio === 'fechado') return { diasDesdeNossa, semResposta, podeMandar: true, recomendacao: 'Cliente fechado: só falar do projeto.' };
   if (!ultimaNossa) return { diasDesdeNossa, semResposta, podeMandar: true, recomendacao: 'Ainda não mandamos nada.' };
   const ultima = conversa[conversa.length - 1];
   if (ultima?.autor === 'cliente' && !ultima.automatica) return { diasDesdeNossa, semResposta: 0, podeMandar: true, recomendacao: 'A última mensagem é dele: responder, não é follow-up.' };
-  if (semResposta >= 3) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: `Já são ${semResposta} mensagens nossas sem resposta. Melhor parar; se mandar, que seja uma última, curta e sem cobrança.` };
-  if (diasDesdeNossa !== null && diasDesdeNossa < 2) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: `A última mensagem saiu há ${diasDesdeNossa === 0 ? 'menos de um dia' : '1 dia'}. Espere pelo menos 2 a 3 dias antes de retomar.` };
+  if (semResposta >= 4) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: `Já são ${semResposta} mensagens nossas sem resposta (a abordagem e 3 follow-ups). Pare aqui.` };
+  // follow-up no dia seguinte (pedido do Lucas, 03/12/2026): o que segura é o calendário, não 48 h
+  if (diasDesdeNossa !== null && diasDesdeNossa < 1) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'A última mensagem saiu hoje. O follow-up é a partir de amanhã.' };
   return { diasDesdeNossa, semResposta, podeMandar: true, recomendacao: `Sem resposta há ${diasDesdeNossa} dias (${semResposta} ${semResposta === 1 ? 'mensagem nossa' : 'mensagens nossas'} seguidas). Dá para retomar com um motivo novo.` };
 }
 

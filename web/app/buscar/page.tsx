@@ -8,6 +8,7 @@ import type { Oferta } from '@/lib/ofertas';
 import Casca from '@/app/casca';
 import { podeUsarConversa } from '@/lib/conversa-contexto';
 import { Radar } from 'lucide-react';
+import AbasBusca from './abas';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,7 @@ export default async function PaginaBuscar() {
       titulo={<>Buscar leads</>}
       subtitulo={<>Direto do Google. Só entram os comércios que combinam com o que você vende.</>}
     >
+        <AbasBusca atual="google" />
         <EscolhaOferta
           inicial={{
             oferta: ((c?.oferta as string) || 'sites') as Oferta,

@@ -139,6 +139,28 @@ export async function buscarPagina(pergunta: string, pagina: string | null, regi
   return { comercios, proxima: d.nextPageToken || null };
 }
 
+/*
+ * Uma chamada ao Google por vez, com a conferência do teto feita na vez
+ * dela. Sem isso, duas buscas ao mesmo tempo perto do limite passavam as
+ * duas pela conferência antes de qualquer uma ser contada. O servidor é um
+ * processo só (next start no PC), então a trava em memória basta.
+ */
+let travaGoogle: Promise<void> = Promise.resolve();
+
+export async function naVezDoGoogle<T>(chamada: () => Promise<T>): Promise<{ ok: true; valor: T } | { ok: false; motivo: 'mes' | 'dia' }> {
+  const antes = travaGoogle;
+  let soltar!: () => void;
+  travaGoogle = new Promise<void>((r) => (soltar = r));
+  await antes;
+  try {
+    if ((await usoDoMes()).chamadas >= tetoMensal()) return { ok: false, motivo: 'mes' };
+    if ((await chamadasDeHoje()) >= tetoDiario()) return { ok: false, motivo: 'dia' };
+    return { ok: true, valor: await chamada() };
+  } finally {
+    soltar();
+  }
+}
+
 /** conta a chamada (e o que rendeu) no dia de Brasília */
 export async function contarChamada(conta: string, resultados: number, leads: number): Promise<void> {
   await db()`

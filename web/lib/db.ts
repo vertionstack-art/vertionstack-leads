@@ -150,8 +150,12 @@ export interface Filtros {
   responsavel?: string;
   /** níveis de temperatura a mostrar; vazio ou ausente mostra todos */
   temperatura?: Nivel[];
-  /** Brasil ou exterior (telefone com código de outro país); ausente mostra os dois */
-  origem?: 'brasil' | 'exterior';
+  /**
+   * brasil = leads do Google Maps e cadastro manual; receita = os que vieram
+   * da base da Receita (busca por CNAE ou lista de CNPJ, 02/12/2026);
+   * exterior = telefone com código de outro país. Ausente mostra todos.
+   */
+  origem?: 'brasil' | 'receita' | 'exterior';
   /** só quem já tem e-mail, ou só quem ainda não tem */
   email?: 'com' | 'sem';
   limit?: number;
@@ -706,7 +710,7 @@ export interface PaginaDeLeads {
   cidades: string[];
   categorias: string[];
   /** quantos leads há em cada aba (Brasil e Exterior), sem os outros filtros */
-  origens: { brasil: number; exterior: number };
+  origens: { brasil: number; receita: number; exterior: number };
 }
 
 export async function listarLeads(conta: string, f: Filtros): Promise<PaginaDeLeads> {
@@ -738,7 +742,15 @@ export async function listarLeads(conta: string, f: Filtros): Promise<PaginaDeLe
    * que lib/pais usa para tratar o lead como estrangeiro, só que em SQL.
    */
   const ehExterior = sql`(coalesce(phone, '') like '+%' and coalesce(phone, '') not like '+55%')`;
-  const daOrigem = f.origem ? sql`and ${ehExterior} = ${f.origem === 'exterior'}` : sql``;
+  const ehReceita = sql`(coalesce(origem, '') in ('cnae', 'cnpj'))`;
+  const daOrigem =
+    f.origem === 'exterior'
+      ? sql`and ${ehExterior}`
+      : f.origem === 'receita'
+        ? sql`and not ${ehExterior} and ${ehReceita}`
+        : f.origem === 'brasil'
+          ? sql`and not ${ehExterior} and not ${ehReceita}`
+          : sql``;
 
   const onde = sql`
     conta_id = ${conta} and not so_proposta ${daOrigem}
@@ -784,7 +796,7 @@ export async function listarLeads(conta: string, f: Filtros): Promise<PaginaDeLe
        * algumas colunas e o contador dizia "6 frios" num filtro que achava 0).
        */
       sql`select * from leads where conta_id = ${conta} ${daOrigem} and not so_proposta limit 5000`,
-      sql`select ${ehExterior} as exterior, count(*)::int as n from leads where conta_id = ${conta} and not so_proposta group by 1`,
+      sql`select ${ehExterior} as exterior, ${ehReceita} as receita, count(*)::int as n from leads where conta_id = ${conta} and not so_proposta group by 1, 2`,
       sql`select (email is not null) as tem, count(*)::int as n from leads where conta_id = ${conta} ${daOrigem} and not so_proposta group by 1`,
     ]);
 
@@ -835,8 +847,9 @@ export async function listarLeads(conta: string, f: Filtros): Promise<PaginaDeLe
     cidades: cidades.map((r) => r.city as string),
     categorias: categorias.map((r) => r.category as string),
     origens: {
-      brasil: porOrigem.find((r) => !r.exterior)?.n ?? 0,
-      exterior: porOrigem.find((r) => r.exterior)?.n ?? 0,
+      brasil: porOrigem.filter((r) => !r.exterior && !r.receita).reduce((s, r) => s + Number(r.n), 0),
+      receita: porOrigem.filter((r) => !r.exterior && r.receita).reduce((s, r) => s + Number(r.n), 0),
+      exterior: porOrigem.filter((r) => r.exterior).reduce((s, r) => s + Number(r.n), 0),
     },
   };
 }
