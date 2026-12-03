@@ -171,7 +171,9 @@ export async function lerRespostas(): Promise<{ lidas: number; ligadas: number; 
         if (novo) {
           const lead = await buscarLead(alvo.conta_id, alvo.lead_id);
           // nunca puxa para trás quem você já moveu à frente (negociando, fechado)
-          if (lead && ['novo', 'contatado'].includes(lead.status)) await atualizarLead(alvo.conta_id, alvo.lead_id, { status: novo }, null);
+          if (lead && ['novo', 'contatado'].includes(lead.status)) {
+            await atualizarLead(alvo.conta_id, alvo.lead_id, { status: novo, motivoPerda: novo === 'descartado' ? 'sem_interesse' : undefined }, null);
+          }
         }
         ligadas++;
       } catch (e) {

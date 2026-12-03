@@ -51,6 +51,9 @@ export interface Comeco {
   lembra: boolean;
 }
 
+/** começos com cara de cobrança: só no último contato (lib/followup, tarefa de 04/12) */
+export const COMECOS_DE_COBRANCA = ['insisto', 'nao-desisti', 'segunda'];
+
 /** como começar: metade lembra da mensagem anterior, metade vai direto (o vazio = só o argumento) */
 export const COMECOS: Comeco[] = [
   { id: 'te-chamei', texto: 'Te chamei {quando}.', lembra: true },
@@ -95,10 +98,10 @@ const meio = (estrategia: string, lista: string[]): Argumento[] =>
 /** os argumentos do 1º e do 2º follow-up */
 export const ARGUMENTOS: Argumento[] = [
   ...meio('dor', [
-    'Não faz sentido pra vocês ter mais {mais} chegando todo mês?',
-    'Vocês não querem mais {mais} procurando a {empresa}?',
-    'Faz sentido a {empresa} continuar sem um canal que traga {mais} toda semana?',
-    'Hoje a {empresa} quer ou não quer mais {mais}?',
+    'Hoje os {mais} chegam mais pela internet ou por indicação?',
+    'Hoje quem procura no Google acha a {empresa} fácil?',
+    'A {empresa} tem hoje algum canal na internet que traga {mais}?',
+    'Vocês estão buscando mais {mais} agora ou a agenda já está boa?',
     'Se desse pra ter mais {mais} chegando sem depender de indicação, você toparia conversar?',
     'Quanto vale pra {empresa} um {cliente} novo toda semana? É sobre isso que eu queria falar.',
     'Mais {mais} todo mês é algo que interessa a vocês hoje?',
@@ -110,14 +113,14 @@ export const ARGUMENTOS: Argumento[] = [
   ]),
   ...meio('concorrencia', [
     'Quem procura no Google acaba falando com quem aparece primeiro. Você quer que seja a {empresa}?',
-    'Tem {cliente} procurando o que vocês fazem agora mesmo e indo para outro lugar. Faz sentido mudar isso?',
+    'Tem {cliente} procurando o que vocês fazem agora mesmo. Hoje ele consegue achar a {empresa}?',
     'Enquanto a {empresa} não aparece direito na internet, o {cliente} vai pra quem aparece. Vale a gente conversar?',
     'Muitas vezes o concorrente não é melhor, só aparece mais. Quer inverter isso?',
     'Quando alguém pesquisa o serviço de vocês na região, quem aparece primeiro? Se não for a {empresa}, dá pra resolver.',
     'O {cliente} de hoje decide em minutos, pelo celular. A {empresa} está pronta pra ganhar essa escolha?',
     'Não é falta de qualidade, é falta de vitrine. Quer que a {empresa} seja vista por quem já está procurando?',
     'A diferença entre a {empresa} e quem vive cheio pode ser só a forma como cada um aparece na internet. Topa ver isso?',
-    'Quem não aparece não é lembrado. Faz sentido a {empresa} aparecer pra quem já está procurando?',
+    'Quem não aparece não é lembrado. Hoje a {empresa} aparece pra quem está procurando?',
     'Quantos {mais} será que pesquisaram essa semana e escolheram outro? Dá pra trazer eles pra vocês.',
     'Quem aparece bem na internet fica com o {cliente} que nem conhecia ninguém. Vocês querem esse {cliente}?',
   ]),
@@ -125,7 +128,7 @@ export const ARGUMENTOS: Argumento[] = [
     'Depender só de indicação é ótimo até o mês em que ela não vem. Vale ter outro canal trazendo {mais}?',
     'Indicação é boa, mas não dá pra controlar. Quer um canal que traga {mais} todo mês?',
     'Se as indicações diminuírem, de onde vêm os próximos {mais}? É isso que eu queria resolver com você.',
-    'Quem cresce não espera só o boca a boca. Faz sentido a {empresa} ter um canal próprio de {mais}?',
+    'Quem cresce não espera só o boca a boca. Vocês já pensaram num canal próprio de {mais}?',
     'O boca a boca trouxe vocês até aqui. Pra ir além, precisa de mais um caminho. Topa conversar?',
     'Indicação traz quem já conhece vocês. E quem ainda não conhece, como chega na {empresa}?',
     'Vocês dependem mais de indicação ou de gente nova que encontra vocês sozinha? A segunda dá pra aumentar.',
@@ -133,11 +136,11 @@ export const ARGUMENTOS: Argumento[] = [
   ]),
   ...meio('horario', [
     'O {cliente} procura à noite e no fim de semana, quando ninguém está atendendo. Quer que a {empresa} pegue esses contatos?',
-    'Uma página bem feita trabalha pela {empresa} 24 horas, inclusive com vocês fechados. Faz sentido?',
+    'Uma página bem feita trabalha pela {empresa} 24 horas, inclusive com vocês fechados. Quer ver como ficaria?',
     'Domingo à noite tem {cliente} pesquisando. Hoje ele encontra a {empresa}?',
     'Quem quer {acao} às 11 da noite consegue fazer isso com vocês hoje?',
     'Vocês não conseguem atender o tempo todo, mas a internet consegue. Quer colocar ela pra trabalhar pela {empresa}?',
-    'Enquanto vocês descansam, tem gente procurando. Faz sentido essa gente cair na {empresa}?',
+    'Enquanto vocês descansam, tem gente procurando. Hoje essa pessoa consegue chegar até a {empresa}?',
     'E se o {cliente} pudesse {acao} com vocês até de madrugada, sem ninguém precisar atender?',
   ]),
   ...meio('confianca', [
@@ -146,7 +149,7 @@ export const ARGUMENTOS: Argumento[] = [
     'O {cliente} confia em quem parece profissional na internet. Quer que a {empresa} passe essa confiança logo de cara?',
     'Vocês fazem um bom trabalho. O problema é quem ainda não conhece não ter como ver isso. Vamos resolver?',
     'Quem chega por indicação já confia. Quem chega pela internet precisa ver algo que convença. A {empresa} tem isso hoje?',
-    'Às vezes o {cliente} desiste não pelo preço, mas porque não achou informação suficiente. Faz sentido corrigir isso?',
+    'Às vezes o {cliente} desiste não pelo preço, mas porque não achou informação suficiente. Quer que eu te mostre o que costuma faltar?',
     'Uma boa apresentação na internet faz o {cliente} chegar já querendo {acao}. Quer isso pra {empresa}?',
     'O que um {cliente} novo vê quando pesquisa a {empresa}? Se não for o melhor de vocês, dá pra mudar.',
     'Hoje ter presença bem feita na internet não é vaidade, é o que faz o {cliente} escolher. Topa conversar?',
@@ -156,7 +159,7 @@ export const ARGUMENTOS: Argumento[] = [
     'Se o {cliente} quiser {acao} agora, ele consegue em um clique? Dá pra deixar assim.',
     'Cada clique a mais é um {cliente} a menos. Quer simplificar o caminho até a {empresa}?',
     'O {cliente} quer resolver rápido. Se ele não acha como {acao}, vai pro próximo. Vale a gente ajustar isso?',
-    'Imagina o {cliente} encontrar a {empresa}, ver o trabalho e {acao} sem sair do celular. Faz sentido?',
+    'Imagina o {cliente} encontrar a {empresa}, ver o trabalho e {acao} sem sair do celular. Posso te mostrar um exemplo?',
     'Hoje o {cliente} precisa procurar informação em vários lugares pra falar com vocês? Dá pra juntar tudo num só.',
     'Quanto mais fácil {acao}, mais {mais} fecham. Quer deixar isso fácil na {empresa}?',
   ]),
@@ -193,14 +196,14 @@ export const ARGUMENTOS: Argumento[] = [
     'Se eu te mostrar como trazer mais {mais}, você para 5 minutos pra ouvir?',
     'Qual foi o último {cliente} que chegou sem ser por indicação?',
     'Você está satisfeito com a quantidade de {mais} de hoje ou acha que dá pra mais?',
-    'Se nada mudar, daqui a 6 meses a {empresa} vai estar com o mesmo movimento. É isso que vocês querem?',
-    'O que custa mais caro: investir em aparecer ou continuar perdendo {cliente} pra quem aparece?',
-    'Me fala a verdade: a {empresa} está no tamanho que vocês querem?',
+    'Como vocês querem que a {empresa} esteja daqui a 6 meses?',
+    'Hoje vocês investem em aparecer na internet ou só no boca a boca?',
+    'A {empresa} está no tamanho que vocês querem?',
     'Tem muito {cliente} querendo exatamente o que vocês fazem. A questão é: ele está achando vocês?',
   ]),
   ...meio('rapido', [
     'São 5 minutos de conversa. Se não fizer sentido, eu nem insisto. Pode ser?',
-    'Não é pra fechar nada agora, só entender se faz sentido. Topa uma conversa rápida?',
+    'Não é pra fechar nada agora. Topa uma conversa rápida?',
     'Responde só com um "sim" que eu te explico em 3 mensagens.',
     'Prometo ser rápido: posso te explicar a ideia por aqui mesmo?',
     'Uma resposta curta já me ajuda: vale ou não vale a gente conversar sobre mais {mais}?',
@@ -211,15 +214,15 @@ export const ARGUMENTOS: Argumento[] = [
     'Sei que o dia a dia aí é puxado, por isso vou direto: vocês querem mais {mais}?',
     'Imagino a correria. A ideia é justamente vocês não precisarem correr atrás de {cliente}.',
     'Com a rotina cheia, quem tem tempo de pensar em divulgação? Por isso eu cuido dessa parte pra vocês.',
-    'Vocês já trabalham muito. A internet pode trabalhar junto, trazendo {mais}. Faz sentido?',
+    'Vocês já trabalham muito. A internet pode trabalhar junto, trazendo {mais}. Quer ver como?',
     'Sei que não sobra tempo pra pensar em site e divulgação. É exatamente aí que eu entro.',
   ]),
   ...meio('resultado', [
-    'Minha ideia não é fazer um site bonito parado na internet, é algo que traga {mais} pra {empresa}. Faz sentido?',
+    'Minha ideia não é fazer um site bonito parado na internet, é algo que traga {mais} pra {empresa}. Posso te mostrar a ideia?',
     'Não quero te vender um site, quero ajudar a {empresa} a ter mais {mais}. Podemos conversar?',
     'O objetivo é simples: mais gente encontrando a {empresa} e querendo {acao}. É isso que vocês buscam?',
     'Uma página só vale a pena se trouxer {cliente}. É nisso que eu foco. Quer entender como?',
-    'O que eu faço é transformar quem pesquisa em {cliente} da {empresa}. Faz sentido pra vocês?',
+    'O que eu faço é transformar quem pesquisa em {cliente} da {empresa}. Quer ver como funciona?',
   ]),
 ];
 

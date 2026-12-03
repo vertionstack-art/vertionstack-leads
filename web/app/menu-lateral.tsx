@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  FileText, Kanban, LayoutGrid, LogOut, Map as IconeMapa, Menu as IconeMais, MessagesSquare, Plus, Radar, Upload, UserRound, Wallet, X,
+  FileText, Kanban, LayoutGrid, LogOut, Map as IconeMapa, Menu as IconeMais, MessagesSquare, Plus, Radar, Trophy, Upload, UserRound, Wallet, X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -17,7 +17,7 @@ import Logo from './logo';
  * com o cadastro aberto (/?cadastrar=1).
  */
 
-export type Tela = 'painel' | 'buscar' | 'conversas' | 'crm' | 'propostas' | 'financeiro' | 'mapa' | 'importar' | 'perfil' | null;
+export type Tela = 'painel' | 'buscar' | 'conversas' | 'crm' | 'propostas' | 'financeiro' | 'placar' | 'mapa' | 'importar' | 'perfil' | null;
 
 export interface ItemExtra {
   rotulo: string;
@@ -123,6 +123,7 @@ export default function MenuLateral({
     { tela: 'propostas', rotulo: 'Propostas', href: '/propostas', Icone: FileText },
     ...(verConversas || !doca.some((d) => d.tela === 'financeiro') ? [{ tela: 'financeiro' as const, rotulo: 'Financeiro', href: '/financeiro', Icone: Wallet }] : []),
     { tela: null, rotulo: 'Cadastrar lead', href: aoCadastrar ? undefined : '/?cadastrar=1', onClick: aoCadastrar, Icone: Plus },
+    { tela: 'placar', rotulo: 'Placar de vendas', href: '/placar', Icone: Trophy },
     { tela: 'mapa', rotulo: 'Mapa dos leads', href: '/mapa', Icone: IconeMapa },
     { tela: 'importar', rotulo: 'Importar planilha', href: '/importar', Icone: Upload },
     { tela: 'perfil', rotulo: 'Meu perfil', href: '/perfil', Icone: UserRound },
@@ -162,6 +163,9 @@ export default function MenuLateral({
           </Item>
           <Item rotulo="Financeiro" ativo={ativo === 'financeiro'} href="/financeiro">
             <Wallet className={i} strokeWidth={1.8} />
+          </Item>
+          <Item rotulo="Placar de vendas" ativo={ativo === 'placar'} href="/placar">
+            <Trophy className={i} strokeWidth={1.8} />
           </Item>
           <Item rotulo="Cadastrar lead" href={aoCadastrar ? undefined : '/?cadastrar=1'} onClick={aoCadastrar}>
             <Plus className={i} strokeWidth={1.8} />

@@ -20,8 +20,19 @@ export function partesDaMensagem(texto: string, max = MAX_PARTES): string[] {
   return [...partes.slice(0, max - 1), partes.slice(max - 1).join('\n\n')];
 }
 
-/** quanto tempo o WhatsApp mostra "digitando..." antes de cada parte (ms) */
+const entre = (min: number, max: number) => min + Math.random() * (max - min);
+
+/**
+ * Quanto tempo o WhatsApp mostra "digitando..." antes de cada parte (ms),
+ * sempre sorteado: ritmo fixo é assinatura de robô.
+ * - 1º balão: 1,5 a 3 s;
+ * - os outros: 60 a 90 ms por letra, ±20%, com teto sorteado entre 12 e 15 s,
+ *   mais 2 a 6 s de "pensando" entre um balão e o seguinte (vai no mesmo
+ *   delay do envio, antes do texto), tudo dentro do teto.
+ */
 export function tempoDigitando(parte: string, indice: number): number {
-  if (indice === 0) return 900;
-  return Math.min(4500, 1200 + parte.length * 28);
+  if (indice === 0) return Math.round(entre(1500, 3000));
+  const digitando = parte.length * entre(60, 90) * entre(0.8, 1.2);
+  // o teto (12 a 15 s) vale para o total, já com a pausa entre balões
+  return Math.round(Math.min(entre(12_000, 15_000), digitando + entre(2000, 6000)));
 }

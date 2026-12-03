@@ -60,7 +60,9 @@ export async function registrarMensagem(
 ): Promise<MensagemConversa | 'cheio' | 'repetida'> {
   const [n] = await db()`select count(*)::int as n from conversa_mensagens where conta_id = ${conta} and lead_id = ${lead}`;
   if ((n.n as number) >= MAX_MENSAGENS) return 'cheio';
-  const p = passoPorId(passo) ? passo : null;
+  // "followup" não é passo do roteiro, mas precisa ficar gravado: é por ele que o
+  // follow-up conta quantos já foram (máx. 3), o limite do dia e o que não repetir
+  const p = passoPorId(passo) || passo === 'followup' ? passo : null;
   const linhas = await db()`
     insert into conversa_mensagens (conta_id, lead_id, autor, texto, passo, externo_id, robo, origem_ia)
     values (${conta}, ${lead}, ${autor}, ${texto}, ${p}, ${externoId}, ${robo}, ${origemIa})

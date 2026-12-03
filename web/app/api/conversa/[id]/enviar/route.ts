@@ -10,8 +10,10 @@ import { origemIaValida, passosFeitos, registrarMensagem, type MensagemConversa 
 import { partesDaMensagem, tempoDigitando } from '@/lib/partes';
 import { enviarTexto, ErroEvolution, nomeParaAgenda, salvarContato } from '@/lib/evolution';
 import { aoMandarPorContaPropria } from '@/lib/robo';
-import { LIMITE_PRIMEIRAS_POR_DIA, PARECENCA_MAX, aberturasRecentes, parecenca, primeirasHoje, proximaPrimeiraEm, semConversa } from '@/lib/fila';
-import { LIMITE_FOLLOWUPS_POR_DIA, comecoDe, followupsHoje, followupsRecentes } from '@/lib/followup';
+import { PARECENCA_MAX, aberturasRecentes, cotaDeHoje, parecenca, primeirasHoje, proximaPrimeiraEm, semConversa } from '@/lib/fila';
+import { LIMITE_FOLLOWUPS_POR_DIA, LIMITE_FOLLOWUPS_POR_HORA, comecoDe, followupsHoje, followupsNaHora, followupsRecentes } from '@/lib/followup';
+import { conferirEnvio, estaRespondendo, liberar, type TipoEnvio } from '@/lib/guarda-envio';
+import { variantesDoNumero } from '@/lib/evolution';
 import { cumprimentosRecentes, trocarCumprimento } from '@/lib/cumprimento';
 
 export const runtime = 'nodejs';
@@ -52,14 +54,50 @@ export async function POST(req: Request, ctx: Ctx) {
   const numero = lead.whatsapp || (lead.telefoneTipo === 'fixo' ? null : numeroWhatsapp(lead.phone));
   if (!numero) return NextResponse.json({ ok: false, erro: 'Este lead não tem celular com WhatsApp.' }, { status: 400 });
 
-  // primeira mensagem para quem nunca falou com você: teto por dia, valendo aqui no servidor
-  const primeira = await semConversa(contaId, idLead);
-  if (primeira && (await primeirasHoje(contaId)) >= LIMITE_PRIMEIRAS_POR_DIA) {
-    return NextResponse.json(
-      { ok: false, erro: `Você já abriu ${LIMITE_PRIMEIRAS_POR_DIA} conversas hoje. Esse é o limite para proteger o número; amanhã libera de novo.` },
-      { status: 429 },
-    );
+  // quem pediu para parar (lib/opt-out) ou foi ignorado não recebe mais nada, de nenhuma frente
+  const [bloqueado] = await db()`select 1 as x from zap_ignorados where conta_id = ${contaId} and numero = any(${variantesDoNumero(numero)}) limit 1`;
+  if (bloqueado) {
+    return NextResponse.json({ ok: false, erro: 'Este número pediu para não receber mais mensagens (ou foi marcado para ignorar). Nada mais sai para ele.' }, { status: 403 });
   }
+
+  // primeira mensagem para quem nunca falou com você: teto por dia (com a rampa do número), valendo aqui no servidor
+  const primeira = await semConversa(contaId, idLead);
+  if (primeira) {
+    const { cota, semana } = await cotaDeHoje(contaId);
+    if ((await primeirasHoje(contaId)) >= cota) {
+      return NextResponse.json(
+        { ok: false, erro: `Você já abriu ${cota} conversas hoje${semana < 4 ? ` (semana ${semana} de aquecimento do número)` : ''}. Esse é o limite para proteger o número; amanhã libera de novo.` },
+        { status: 429 },
+      );
+    }
+  }
+  /*
+   * O porteiro de todo envio (lib/guarda-envio): um por vez, 20 por hora,
+   * 50 por dia, só em horário comercial e nada repetido entre leads. Responder
+   * quem está conversando com você fica de fora.
+   */
+  const passoPedido = corpo.passo ? String(corpo.passo).slice(0, 40) : null;
+  const tipo: TipoEnvio = primeira
+    ? 'primeira'
+    : passoPedido === 'followup'
+      ? 'followup'
+      : (await estaRespondendo(contaId, idLead))
+        ? 'resposta'
+        : 'cobranca';
+  if (tipo === 'followup') {
+    const h = await followupsNaHora(contaId);
+    if (h.n >= LIMITE_FOLLOWUPS_POR_HORA) {
+      return NextResponse.json(
+        { ok: false, erro: `Já saíram ${LIMITE_FOLLOWUPS_POR_HORA} follow-ups na última hora. Esse é o teto por hora.`, liberaEm: h.liberaEm },
+        { status: 429 },
+      );
+    }
+  }
+  // o 1º balão nunca repete o cumprimento das últimas conversas, e a hora sai certa (lib/cumprimento)
+  const textoFinal = primeira ? trocarCumprimento(texto, await cumprimentosRecentes(contaId)) : texto;
+  const barrado = await conferirEnvio({ conta: contaId, lead: idLead, texto: textoFinal, tipo });
+  if (barrado) return NextResponse.json({ ok: false, erro: barrado.erro, liberaEm: barrado.liberaEm ?? null }, { status: barrado.status });
+  try {
   if (primeira) {
     // uma conversa nova por vez, e com intervalo entre elas (lib/fila)
     if (abrindo.has(contaId)) {
@@ -80,6 +118,9 @@ export async function POST(req: Request, ctx: Ctx) {
   } finally {
     if (primeira) abrindo.delete(contaId);
   }
+  } finally {
+    if (tipo !== 'resposta') liberar(contaId);
+  }
 
   async function mandar(numero: string, lead: NonNullable<Awaited<ReturnType<typeof buscarLead>>>) {
 
@@ -90,7 +131,7 @@ export async function POST(req: Request, ctx: Ctx) {
    * Depois da primeira, o texto vai inteiro, do jeito que foi escrito.
    */
   // o 1º balão nunca repete o cumprimento das últimas conversas, e a hora sai certa (lib/cumprimento)
-  const final = primeira ? trocarCumprimento(texto, await cumprimentosRecentes(contaId)) : texto;
+  const final = textoFinal;
   const partes = primeira ? partesDaMensagem(final) : [final];
   if (primeira) {
     // texto quase igual ao de uma conversa aberta há pouco é o que o WhatsApp lê como disparo em massa

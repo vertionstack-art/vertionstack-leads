@@ -33,3 +33,4 @@ Já aplicadas no projeto `vertion-leads` (pphdllprqlrffuxywxmz), nesta ordem:
 - `0038_whatsapp_conferido.sql`: cache da conferência de WhatsApp dos números da busca por CNAE (zap_conferidos), 02/12/2026.
 - `0039_instagram_da_receita.sql`: o que o botão Procurar Instagram achou para cada CNPJ (cnae_instagram), 02/12/2026.
 - `0040_ideia_do_followup.sql`: qual ideia da biblioteca de follow-up saiu em cada mensagem (conversa_mensagens.ideia), 03/12/2026.
+- `0041_motivo_de_perda.sql`: motivo de perda do lead (leads.motivo_perda, leads.perdido_em) e o gatilho que marca a data e limpa ao sair de descartado, 03/12/2026.

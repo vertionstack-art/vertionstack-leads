@@ -8,6 +8,7 @@ import type { Card, Cor, Etapa, Quadro } from '@/lib/crm';
 import type { Status } from '@/lib/db';
 import SeloProposta from '../selo-proposta';
 import FichaLead from '../ficha-lead';
+import MotivoPerda from '../motivo-perda';
 
 /** card que não sai da etapa há este tanto de dias ganha o aviso de parado */
 const DIAS_PARADO = 7;
@@ -74,6 +75,8 @@ async function chamar(corpo: Record<string, unknown>): Promise<{ ok: boolean; er
 export default function QuadroCrm({ inicial, tetoFunis }: { inicial: Quadro; tetoFunis: number }) {
   const [q, setQ] = useState<Quadro>(inicial);
   const [aviso, setAviso] = useState<string | null>(null);
+  /** card que acabou de ir para uma etapa de Perdido: pergunta o motivo */
+  const [perdendo, setPerdendo] = useState<{ id: string; nome: string } | null>(null);
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
   const [adicionarEm, setAdicionarEm] = useState<Etapa | null>(null);
@@ -156,6 +159,11 @@ export default function QuadroCrm({ inicial, tetoFunis }: { inicial: Quadro; tet
     if (!r.ok) {
       setQ(antes);
       setAviso(r.erro || 'Não consegui mover o card.');
+      return;
+    }
+    const card = q.cards.find((c) => c.id === cardId);
+    if (card && situacaoDe(etapaId) === 'descartado' && situacaoDe(card.etapaId) !== 'descartado') {
+      setPerdendo({ id: cardId, nome: card.nome });
     }
   }
 
@@ -387,6 +395,8 @@ export default function QuadroCrm({ inicial, tetoFunis }: { inicial: Quadro; tet
           })}
         </div>
       </div>
+
+      {perdendo && <MotivoPerda leadId={perdendo.id} nome={perdendo.nome} aoFechar={() => setPerdendo(null)} />}
 
       {ficha && (
         <FichaLead

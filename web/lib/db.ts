@@ -90,6 +90,8 @@ export interface Lead {
   interesse: string[];
   /** a ideia que ele contou, para a reunião */
   ideia: string | null;
+  /** por que o lead foi perdido (lib/perda), só quando o status é "descartado" */
+  motivoPerda: string | null;
   /** proposta feita sem cadastrar cliente: não aparece na lista de leads */
   soProposta: boolean;
   /**
@@ -236,6 +238,7 @@ export function normalizarLead(
     tipo: cru.tipo === 'pessoa' ? 'pessoa' : 'comercio',
     interesse: [],
     ideia: null,
+    motivoPerda: null,
     soProposta: false,
     cnpj: null,
     briefing: null,
@@ -301,6 +304,7 @@ export function daLinha(r: any): Lead {
     tipo: r.tipo === 'pessoa' ? 'pessoa' : 'comercio',
     interesse: Array.isArray(r.interesse) ? r.interesse : [],
     ideia: r.ideia ?? null,
+    motivoPerda: r.motivo_perda ?? null,
     soProposta: Boolean(r.so_proposta),
     previaUrl: r.previa_url,
     cnpj: json(r.cnpj),
@@ -435,7 +439,7 @@ export async function salvarLeads(conta: string, leads: Lead[], permitidosNovos?
 export async function atualizarLead(
   conta: string,
   id: string,
-  patch: { status?: Status; notes?: string | null; proposta?: unknown; previaUrl?: string | null; cnpj?: unknown; briefing?: unknown; email?: string | null },
+  patch: { status?: Status; notes?: string | null; proposta?: unknown; previaUrl?: string | null; cnpj?: unknown; briefing?: unknown; email?: string | null; motivoPerda?: string | null },
   quem?: string | null,
 ): Promise<Lead | null> {
   const soltar = patch.status === 'novo';
@@ -453,6 +457,7 @@ export async function atualizarLead(
                          then ${patch.cnpj === null || patch.cnpj === undefined ? null : JSON.stringify(patch.cnpj)}::jsonb
                          else cnpj end,
       email       = case when ${patch.email !== undefined} then ${patch.email ?? null} else email end,
+      motivo_perda = case when ${patch.motivoPerda !== undefined} then ${patch.motivoPerda ?? null} else motivo_perda end,
       briefing    = case when ${patch.briefing !== undefined}
                          then ${patch.briefing === null || patch.briefing === undefined ? null : JSON.stringify(patch.briefing)}::jsonb
                          else briefing end,

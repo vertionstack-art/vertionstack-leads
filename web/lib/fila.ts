@@ -11,18 +11,63 @@ import { db } from './sql';
 import { daLinha } from './db';
 import { numeroWhatsapp } from './telefone';
 import { temperaturaDoLead, type Nivel } from './temperatura';
-
-/** baixou de 40 para 25 depois do bloqueio de 24 h do WhatsApp em 27/11 */
-export const LIMITE_PRIMEIRAS_POR_DIA = 25;
+import { datasDaInstancia, variantesDoNumero } from './evolution';
+import { sorteioFixo } from './guarda-envio';
 
 /**
- * Intervalo mínimo entre uma conversa nova e a próxima, valendo no servidor.
- * Era de 70 a 160 s (depois do bloqueio de 27/11); em 02/12 o Lucas pediu
- * menos. Agora o servidor só barra rajada (menos de 15 s) e quem sorteia a
- * espera de verdade, de 15 a 60 s com milésimos, é a fila automática
- * (app/conversas/fila/fila.tsx).
+ * Teto de conversas novas por dia, na semana 4 em diante da rampa
+ * (cotaDeHoje). Era 40, foi a 25 depois do bloqueio de 27/11 e a 20 depois do
+ * aparelho removido em 03/12. Por cima dele ainda vale o teto da conta
+ * inteira (50 envios por dia somando tudo, lib/guarda-envio).
  */
-export const INTERVALO_MIN_S = 15;
+export const LIMITE_PRIMEIRAS_POR_DIA = 20;
+
+/** a rampa de aquecimento do número: semana 1, 2, 3 e da 4 em diante */
+export const RAMPA_POR_SEMANA = [5, 10, 15, LIMITE_PRIMEIRAS_POR_DIA];
+
+/**
+ * Intervalo entre uma conversa nova e a próxima: sorteado entre 60 e 180 s,
+ * nunca fixo. O servidor barra antes do sorteado (proximaPrimeiraEm) e a fila
+ * automática sorteia a própria espera na mesma faixa (app/conversas/fila).
+ */
+export const INTERVALO_MIN_S = 60;
+export const INTERVALO_MAX_S = 180;
+
+/** uma espera qualquer entre INTERVALO_MIN_S e INTERVALO_MAX_S, com milissegundos */
+export function sortearIntervaloMs(): number {
+  return Math.round(INTERVALO_MIN_S * 1000 + Math.random() * (INTERVALO_MAX_S - INTERVALO_MIN_S) * 1000);
+}
+
+/**
+ * Hora de mandar: segunda a sexta, das 9h às 18h de Brasília. Mensagem de
+ * vendedor fora do expediente é a que mais vira denúncia.
+ */
+export function dentroDaJanela(agora = new Date()): boolean {
+  const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(agora);
+  const dia = partes.find((p) => p.type === 'weekday')?.value || '';
+  const hora = Number(partes.find((p) => p.type === 'hour')?.value);
+  return !['Sat', 'Sun'].includes(dia) && hora >= 9 && hora < 18;
+}
+
+/**
+ * O teto de conversas novas de hoje, pela rampa: conta as semanas desde que
+ * o número começou a ser usado aqui. Se o WhatsApp derrubou a conexão (queda
+ * 401, como em 03/12), a rampa recomeça da queda: o número volta devagar.
+ * Sem dado da Evolution, vale a data de criação da conta.
+ */
+export async function cotaDeHoje(conta: string): Promise<{ cota: number; semana: number; desde: string | null }> {
+  const inst = await datasDaInstancia();
+  let inicio: Date | null = null;
+  if (inst?.caiuEm && inst.motivoQueda === 401) inicio = inst.caiuEm;
+  else if (inst?.criadaEm) inicio = inst.criadaEm;
+  else {
+    const [c] = await db()`select criada_em from contas where id = ${conta}`;
+    inicio = c?.criada_em ? new Date(c.criada_em as string) : null;
+  }
+  if (!inicio) return { cota: LIMITE_PRIMEIRAS_POR_DIA, semana: RAMPA_POR_SEMANA.length, desde: null };
+  const semana = Math.max(0, Math.floor((Date.now() - inicio.getTime()) / (7 * 86400_000)));
+  return { cota: RAMPA_POR_SEMANA[Math.min(semana, RAMPA_POR_SEMANA.length - 1)], semana: semana + 1, desde: inicio.toISOString() };
+}
 
 /**
  * As últimas primeiras mensagens que esta conta mandou, cada uma inteira (os
@@ -112,7 +157,9 @@ export async function proximaPrimeiraEm(conta: string): Promise<Date | null> {
     limit 1
   `;
   if (!r) return null;
-  const em = new Date(new Date(r.criado_em as string).getTime() + INTERVALO_MIN_S * 1000);
+  // sorteado uma vez por envio (a semente é a hora dele): a espera não muda a cada pergunta da tela
+  const ultima = new Date(r.criado_em as string).getTime();
+  const em = new Date(ultima + sorteioFixo(ultima + 7, INTERVALO_MIN_S, INTERVALO_MAX_S) * 1000);
   return em.getTime() > Date.now() ? em : null;
 }
 
@@ -148,7 +195,7 @@ export interface ItemFila {
   fonte: 'google' | 'receita';
 }
 
-/** quem ainda não foi chamado e tem celular, o mais quente primeiro */
+/** quem ainda não foi chamado e tem celular, o mais quente primeiro; número que pediu para parar nunca entra */
 export async function leadsDaFila(conta: string, max = 300): Promise<ItemFila[]> {
   const linhas = await db()`
     select l.* from leads l
@@ -157,9 +204,13 @@ export async function leadsDaFila(conta: string, max = 300): Promise<ItemFila[]>
     order by l.updated_at desc
     limit 1000
   `;
+  const ignorados = new Set((await db()`select numero from zap_ignorados where conta_id = ${conta}`).map((x) => String(x.numero)));
   return linhas
     .map((r) => daLinha(r))
-    .filter((l) => Boolean(l.whatsapp || (l.telefoneTipo !== 'fixo' && numeroWhatsapp(l.phone))))
+    .filter((l) => {
+      const n = l.whatsapp || (l.telefoneTipo !== 'fixo' ? numeroWhatsapp(l.phone) : null);
+      return Boolean(n) && !variantesDoNumero(String(n)).some((v) => ignorados.has(v));
+    })
     .map((l) => {
       const t = temperaturaDoLead(l);
       return {

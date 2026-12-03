@@ -3,6 +3,7 @@ import { atualizarLead, apagarLead, buscarLead, type Status } from '@/lib/db';
 import { exigirSessao, origemConfere, recusarOrigem } from '@/lib/auth';
 import { estourou } from '@/lib/limite';
 import { emailValido } from '@/lib/email-lead';
+import { MOTIVO_IDS } from '@/lib/perda';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,10 +36,14 @@ export async function PATCH(req: Request, ctx: Ctx) {
     cnpj?: unknown;
     briefing?: unknown;
     email?: string | null;
+    motivoPerda?: string | null;
   };
 
   if (corpo.status && !STATUS_VALIDOS.includes(corpo.status as Status)) {
     return NextResponse.json({ ok: false, erro: 'Status inválido.' }, { status: 400 });
+  }
+  if (corpo.motivoPerda && !MOTIVO_IDS.has(String(corpo.motivoPerda))) {
+    return NextResponse.json({ ok: false, erro: 'Motivo de perda inválido.' }, { status: 400 });
   }
   if (!jsonPequeno(corpo.proposta) || !jsonPequeno(corpo.cnpj) || !jsonPequeno(corpo.briefing)) {
     return NextResponse.json({ ok: false, erro: 'Dados grandes demais.' }, { status: 413 });
@@ -96,6 +101,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       cnpj: corpo.cnpj,
       briefing: corpo.briefing,
       email,
+      motivoPerda: corpo.motivoPerda === undefined ? undefined : corpo.motivoPerda || null,
     },
     quem,
   );

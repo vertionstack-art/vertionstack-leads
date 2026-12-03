@@ -80,6 +80,27 @@ export async function leadDeQuemChamou(conta: string, msg: MensagemRecebida, for
  * descartado e o número nunca mais vira lead nem recebe robô.
  */
 export async function ignorarNumero(conta: string, leadId: string, quem: string | null): Promise<boolean> {
+  if (!(await gravarIgnorado(conta, leadId))) return false;
+  await db()`update robo_conversas set ligado = false, pausado_motivo = 'você marcou para ignorar este número' where conta_id = ${conta} and lead_id = ${leadId}`;
+  await db()`update leads set status = 'descartado', motivo_perda = coalesce(motivo_perda, 'fora_do_perfil'), updated_at = now() where conta_id = ${conta} and id = ${leadId}`;
+  await registrarEvento(conta, leadId, 'nota', 'Número ignorado: o robô não responde mais e ele não vira lead de novo', quem);
+  return true;
+}
+
+/**
+ * O lead pediu para parar (lib/opt-out, reconhecido no webhook): o número vai
+ * para zap_ignorados, o robô desliga, o lead sai da fila e do follow-up
+ * (descartado, motivo "sem interesse"; cliente fechado continua fechado).
+ */
+export async function pediuParaNaoReceber(conta: string, leadId: string): Promise<void> {
+  if (!(await gravarIgnorado(conta, leadId))) return;
+  await db()`update robo_conversas set ligado = false, pausado_motivo = 'pediu para não receber mais' where conta_id = ${conta} and lead_id = ${leadId}`;
+  await db()`update leads set status = 'descartado', motivo_perda = coalesce(motivo_perda, 'sem_interesse'), updated_at = now() where conta_id = ${conta} and id = ${leadId} and status <> 'fechado'`;
+  await registrarEvento(conta, leadId, 'nota', 'Pediu para não receber mais: o número não recebe mais nada da ferramenta', 'WhatsApp');
+}
+
+/** grava todas as formas do número do lead em zap_ignorados (com e sem 55, com e sem o 9) */
+async function gravarIgnorado(conta: string, leadId: string): Promise<boolean> {
   const [l] = await db()`select whatsapp, phone from leads where conta_id = ${conta} and id = ${leadId}`;
   if (!l) return false;
   const numeros = [...new Set([l.whatsapp, l.phone].map((x) => String(x || '').replace(/\D/g, '')).filter((x) => x.length >= 10))];
@@ -92,8 +113,5 @@ export async function ignorarNumero(conta: string, leadId: string, quem: string 
   for (const n of new Set(formas)) {
     await db()`insert into zap_ignorados (conta_id, numero) values (${conta}, ${n}) on conflict do nothing`;
   }
-  await db()`update robo_conversas set ligado = false, pausado_motivo = 'você marcou para ignorar este número' where conta_id = ${conta} and lead_id = ${leadId}`;
-  await db()`update leads set status = 'descartado', updated_at = now() where conta_id = ${conta} and id = ${leadId}`;
-  await registrarEvento(conta, leadId, 'nota', 'Número ignorado: o robô não responde mais e ele não vira lead de novo', quem);
   return true;
 }

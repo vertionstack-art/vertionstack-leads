@@ -87,6 +87,26 @@ export async function estadoDoWhatsapp(): Promise<EstadoWhatsapp> {
   }
 }
 
+/**
+ * Quando a conexão nasceu e quando caiu por último (a rampa de aquecimento,
+ * lib/fila cotaDeHoje). null se a Evolution não responder: aí vale a cota cheia.
+ */
+export async function datasDaInstancia(): Promise<{ criadaEm: Date | null; caiuEm: Date | null; motivoQueda: number | null } | null> {
+  if (!evolutionLigada()) return null;
+  try {
+    const j = await chamar<{ name?: string; createdAt?: string; disconnectionAt?: string; disconnectionReasonCode?: number }[]>(
+      'GET',
+      `/instance/fetchInstances?instanceName=${encodeURIComponent(instancia())}`,
+    );
+    const i = (Array.isArray(j) ? j : []).find((x) => x?.name === instancia()) || (Array.isArray(j) ? j[0] : null);
+    if (!i) return null;
+    const data = (s?: string) => (s && !Number.isNaN(Date.parse(s)) ? new Date(s) : null);
+    return { criadaEm: data(i.createdAt), caiuEm: data(i.disconnectionAt), motivoQueda: typeof i.disconnectionReasonCode === 'number' ? i.disconnectionReasonCode : null };
+  } catch {
+    return null;
+  }
+}
+
 /** cria a conexão se ainda não existe, liga o webhook e devolve o QR code para ler no celular */
 export async function conectarWhatsapp(urlDoWebhook: string): Promise<{ estado: EstadoWhatsapp; qr: string | null; codigo: string | null }> {
   let estado = await estadoDoWhatsapp();

@@ -9,9 +9,11 @@ import type { ItemFollowup } from '@/lib/followup';
  * A tela do follow-up (03/12/2026). Todos os leads da lista vêm marcados;
  * "Iniciar follow-up" passa um por um: a IA escreve (com um jeito diferente
  * de cada vez e a dor do ramo), o servidor confere se não ficou parecido com
- * outro follow-up recente e manda. Entre um envio e outro, espera de 30 s a
- * 1min30 sorteada, e uma pausa maior de vez em quando. Roda neste navegador:
- * fechar a aba para o follow-up.
+ * outro follow-up recente e manda. Entre um envio e outro, espera de 1 a 3
+ * minutos sorteada, e uma pausa de 10 a 25 min a cada 5 a 7 envios (tarefa de
+ * 04/12: no máximo 10 por hora). Quando o servidor pede para esperar (um
+ * envio por vez, teto da hora), espera e tenta de novo o mesmo texto. Roda
+ * neste navegador: fechar a aba para o follow-up.
  */
 
 type Estado = 'espera' | 'escrevendo' | 'enviando' | 'enviado' | 'pulado' | 'erro';
@@ -23,7 +25,7 @@ interface Linha {
 }
 
 class ErroChamada extends Error {
-  constructor(msg: string, public status: number) {
+  constructor(msg: string, public status: number, public liberaEm: string | null = null) {
     super(msg);
   }
 }
@@ -36,12 +38,14 @@ async function chamar(url: string, body: unknown) {
     throw new ErroChamada('Sem conexão com o servidor.', 0);
   }
   const j = await r.json().catch(() => ({ ok: false }));
-  if (!j.ok) throw new ErroChamada(j.erro || 'Não deu certo.', r.status);
+  if (!j.ok) throw new ErroChamada(j.erro || 'Não deu certo.', r.status, typeof j.liberaEm === 'string' ? j.liberaEm : null);
   return j;
 }
 
 const base = (id: string) => `/api/conversa/${encodeURIComponent(id)}`;
 const sorteio = (min: number, max: number) => min + Math.random() * (max - min);
+/** quantos ms faltam até `iso` (no mínimo meio segundo) */
+const msAte = (iso: string) => Math.max(500, new Date(iso).getTime() - Date.now());
 const ORDEM = ['1º', '2º', '3º'];
 
 /** espera `ms`, avisando o fim previsto (e null no fim); sai antes se deveParar() */
@@ -64,12 +68,15 @@ export default function FollowUp({
   limite,
   whatsappLigado,
   iaLigada,
+  foraDaJanela,
 }: {
   itens: ItemFollowup[];
   enviadosHoje: number;
   limite: number;
   whatsappLigado: boolean;
   iaLigada: boolean;
+  /** fora de seg a sex, 9h às 18h: o follow-up nem começa */
+  foraDaJanela: boolean;
 }) {
   const [fonte, setFonte] = useState<'todos' | 'google' | 'receita'>('todos');
   const [desmarcados, setDesmarcados] = useState<Set<string>>(new Set());
@@ -93,7 +100,9 @@ export default function FollowUp({
   const restam = Math.max(0, limite - hoje);
   const bloqueio = !whatsappLigado
     ? 'O WhatsApp não está conectado. Conecte em Conversas → Conectar WhatsApp.'
-    : !iaLigada
+    : foraDaJanela
+      ? 'Fora do horário de envio. O follow-up sai das 9h às 18h, em dia útil (horário de Brasília).'
+      : !iaLigada
       ? 'A IA está desligada agora.'
       : restam === 0
         ? `Já saíram ${limite} follow-ups hoje. Amanhã libera de novo.`
@@ -106,6 +115,45 @@ export default function FollowUp({
     await aguardar(ms, (ate) => setEspera(ate ? { ate, motivo } : null), () => parar.current);
   }
 
+  /**
+   * Manda um follow-up já escrito. 'ok' = foi; 'esperou' = o servidor pediu
+   * para esperar (um envio por vez, teto da hora) e a espera já passou: tenta
+   * de novo; 'outro' = parecido demais (409), escrever outro; 'falhou' = desiste deste.
+   */
+  async function mandarUm(item: ItemFollowup, texto: string, ideia: string | null): Promise<'ok' | 'esperou' | 'outro' | 'falhou'> {
+    mudar(item.id, { estado: 'enviando', texto });
+    setPasso(`Enviando para ${item.nome}…`);
+    try {
+      await chamar(`${base(item.id)}/enviar`, { texto, passo: 'followup', origemIa: 'copiloto:followup', ideia });
+      mudar(item.id, { estado: 'enviado', texto });
+      setHoje((h) => h + 1);
+      anota(`✓ ${item.nome}`);
+      return 'ok';
+    } catch (e) {
+      const st = e instanceof ErroChamada ? e.status : 0;
+      const msg = (e as Error).message;
+      if (st === 429 && e instanceof ErroChamada && e.liberaEm) {
+        const ms = msAte(e.liberaEm);
+        anota(`${item.nome}: ${msg} Esperando.`);
+        // uns segundos sorteados a mais: chegar no segundo exato da liberação é ritmo de robô
+        await esperar(ms + sorteio(5_000, 25_000), 'o servidor pediu para esperar');
+        return parar.current ? 'falhou' : 'esperou';
+      }
+      if (st === 409) {
+        anota(`${item.nome}: ${msg} Escrevendo outro…`);
+        return 'outro';
+      }
+      mudar(item.id, { estado: 'erro', texto, motivo: msg });
+      if (st === 429 || st === 503 || st === 0 || st === 403) {
+        anota(st === 403 ? `${item.nome}: ${msg}` : `Parei: ${msg}`);
+        if (st !== 403) parar.current = true;
+        return 'falhou';
+      }
+      anota(`${item.nome}: não foi (${msg}).`);
+      return 'falhou';
+    }
+  }
+
   async function iniciar() {
     if (rodando || bloqueio) return;
     parar.current = false;
@@ -116,7 +164,7 @@ export default function FollowUp({
     const loteJeitos: string[] = [];
     let feitos = hoje;
     let desdePausa = 0;
-    let proximaPausa = Math.round(sorteio(6, 8));
+    let proximaPausa = Math.round(sorteio(5, 7));
 
     for (let k = 0; k < fila.length; k++) {
       if (parar.current) break;
@@ -127,7 +175,18 @@ export default function FollowUp({
       const item = fila[k];
       let tentativas = 0;
       let enviado = false;
+      /** texto já escrito que o servidor mandou esperar: na volta, tenta o mesmo, sem gastar IA */
+      let pronto: { texto: string; ideia: string | null } | null = null;
       while (!parar.current) {
+        if (pronto) {
+          const p: { texto: string; ideia: string | null } = pronto;
+          pronto = null;
+          const r = await mandarUm(item, p.texto, p.ideia);
+          if (r === 'ok') { enviado = true; loteTextos.push(p.texto); break; }
+          if (r === 'esperou') { pronto = p; continue; }
+          if (r === 'outro' && tentativas < 3) { tentativas++; continue; }
+          break;
+        }
         // 1. a IA escreve
         mudar(item.id, { estado: 'escrevendo' });
         setPasso(`Escrevendo o follow-up para ${item.nome}…`);
@@ -159,46 +218,24 @@ export default function FollowUp({
           break;
         }
         // 2. manda
-        mudar(item.id, { estado: 'enviando', texto });
-        setPasso(`Enviando para ${item.nome}…`);
-        try {
-          await chamar(`${base(item.id)}/enviar`, { texto, passo: 'followup', origemIa: 'copiloto:followup', ideia });
-          mudar(item.id, { estado: 'enviado', texto });
-          loteTextos.push(texto);
-          feitos++;
-          setHoje((h) => h + 1);
-          anota(`✓ ${item.nome}`);
-          enviado = true;
-          break;
-        } catch (e) {
-          const st = e instanceof ErroChamada ? e.status : 0;
-          if (st === 409 && tentativas < 3) {
-            tentativas++;
-            anota(`${item.nome}: ficou parecido com outro follow-up. Escrevendo outro (${tentativas} de 3)…`);
-            continue;
-          }
-          if (st === 429 || st === 503 || st === 0) {
-            mudar(item.id, { estado: 'erro', texto, motivo: (e as Error).message });
-            anota(`Parei: ${(e as Error).message}`);
-            parar.current = true;
-            break;
-          }
-          mudar(item.id, { estado: 'erro', texto, motivo: (e as Error).message });
-          anota(`${item.nome}: não foi (${(e as Error).message}).`);
-          break;
-        }
+        const r = await mandarUm(item, texto, ideia);
+        if (r === 'ok') { enviado = true; loteTextos.push(texto); break; }
+        if (r === 'esperou') { pronto = { texto, ideia }; continue; }
+        if (r === 'outro' && tentativas < 3) { tentativas++; continue; }
+        break;
       }
+      if (enviado) feitos++;
       setPasso(null);
-      // a espera antes do próximo: 30 s a 1min30, e uma pausa maior a cada 6 a 8 envios
+      // a espera antes do próximo: 1 a 3 min, e uma pausa de 10 a 25 min a cada 5 a 7 envios
       if (parar.current || k + 1 >= fila.length) continue;
       if (enviado) {
         desdePausa++;
         if (desdePausa >= proximaPausa) {
           desdePausa = 0;
-          proximaPausa = Math.round(sorteio(6, 8));
-          await esperar(sorteio(90_000, 180_000), 'pausa maior, como gente faz');
+          proximaPausa = Math.round(sorteio(5, 7));
+          await esperar(sorteio(600_000, 1_500_000), 'pausa maior, como gente faz');
         } else {
-          await esperar(sorteio(30_000, 90_000), 'antes do próximo');
+          await esperar(sorteio(60_000, 180_000), 'antes do próximo');
         }
       } else {
         await esperar(sorteio(3_000, 8_000), 'antes do próximo');

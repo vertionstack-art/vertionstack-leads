@@ -6,7 +6,8 @@ import { contaDaConversa, leadPeloNumero, registrarMensagem } from '@/lib/conver
 import { lerMensagemRecebida, segredoDoWebhookConfere, variantesDoNumero } from '@/lib/evolution';
 import { aoMandarPorContaPropria, responderSePrecisar } from '@/lib/robo';
 import { aquecerIaLocal } from '@/lib/ia-local';
-import { leadDeQuemChamou } from '@/lib/entrada';
+import { leadDeQuemChamou, pediuParaNaoReceber } from '@/lib/entrada';
+import { pediuParaParar } from '@/lib/opt-out';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,6 +49,11 @@ export async function POST(req: Request) {
   const r = await registrarMensagem(conta, lead, msg.deMim ? 'eu' : 'cliente', msg.texto, null, msg.id);
   if (typeof r === 'object' && !msg.deMim) {
     await registrarEvento(conta, lead, 'whatsapp', `Respondeu no WhatsApp: “${msg.texto.replace(/\s+/g, ' ').slice(0, 160)}”`, msg.nome);
+    // pediu para parar: nada mais sai para ele, e o robô nem responde (lib/opt-out)
+    if (pediuParaParar(msg.texto)) {
+      await pediuParaNaoReceber(conta, lead);
+      return NextResponse.json({ ok: true, optOut: true });
+    }
     const gatilho = r.id;
     // a IA do PC carrega na placa enquanto o robô espera o cliente terminar de digitar
     after(() => aquecerIaLocal());

@@ -92,6 +92,8 @@ export default function Fila({
   enviadasHoje,
   liberaEmInicial,
   limite,
+  semana,
+  foraDaJanela,
   whatsappLigado,
   iaLigada,
 }: {
@@ -100,6 +102,10 @@ export default function Fila({
   /** quando o servidor libera a próxima conversa nova (ISO), ou null */
   liberaEmInicial: string | null;
   limite: number;
+  /** semana de uso do número na rampa (1 a 4); abaixo de 4 a tela avisa o aquecimento */
+  semana: number;
+  /** fora de seg a sex, 9h às 18h: nada sai, a fila nem começa */
+  foraDaJanela: boolean;
   whatsappLigado: boolean;
   iaLigada: boolean;
 }) {
@@ -162,7 +168,9 @@ export default function Fila({
   const restam = Math.max(0, limite - hoje);
   const bloqueio = !whatsappLigado
     ? 'O WhatsApp da Vertion não está conectado. Conecte em Conversas → Conectar WhatsApp.'
-    : restam === 0
+    : foraDaJanela
+      ? 'Fora do horário de envio. A fila envia das 9h às 18h, em dia útil (horário de Brasília).'
+      : restam === 0
       ? `Você já abriu ${limite} conversas hoje. Esse é o limite para proteger o número; amanhã libera de novo.`
       : null;
 
@@ -225,7 +233,7 @@ export default function Fila({
     };
   }
 
-  async function gerarUma(id: string, outra: boolean, lote = loteAtual(id)): Promise<{ texto: string; variacao: string | null; acao: string; motivo: string } | null> {
+  async function gerarUma(id: string, outra: boolean, lote = loteAtual(id)): Promise<{ texto: string; variacao: string | null; abertura: number | null; acao: string; motivo: string } | null> {
     const atual = rascunhos[id] || NOVO;
     mudar(id, { estado: 'gerando', erro: null });
     try {
@@ -250,7 +258,7 @@ export default function Fila({
         anteriores: [...(outra ? atual.anteriores : []), r.mensagem].filter(Boolean).slice(-6),
       });
       if (typeof j.abertura?.id === 'number') lote.aberturas.push(j.abertura.id);
-      return { texto: r.mensagem || '', variacao: j.variacao?.id || null, acao: r.acao, motivo: r.leitura || r.por_que || '' };
+      return { texto: r.mensagem || '', variacao: j.variacao?.id || null, abertura: typeof j.abertura?.id === 'number' ? j.abertura.id : null, acao: r.acao, motivo: r.leitura || r.por_que || '' };
     } catch (e) {
       mudar(id, { estado: 'erro', erro: (e as Error).message });
       return null;
@@ -283,10 +291,14 @@ export default function Fila({
     | { tipo: 'descartada'; msg: string };
 
   /** manda o texto para o lead e diz o que aconteceu; quem chama decide o resto */
-  async function mandar(id: string, t: string, temIa: boolean): Promise<Resultado> {
+  /** "ab-<abertura>+<jeito>": qual abertura (lib/aberturas) e qual jeito saíram, para o Placar comparar */
+  const marcaDa = (abertura: number | null | undefined, variacao: string | null | undefined) =>
+    typeof abertura === 'number' ? `ab-${abertura}+${variacao || 'livre'}` : null;
+
+  async function mandar(id: string, t: string, temIa: boolean, marca: string | null = null): Promise<Resultado> {
     mudar(id, { estado: 'enviando', erro: null });
     try {
-      const j = await chamar(`${base(id)}/enviar`, { texto: t, passo: 'primeira', origemIa: temIa ? 'copiloto:abordagem' : null });
+      const j = await chamar(`${base(id)}/enviar`, { texto: t, passo: 'primeira', origemIa: temIa ? 'copiloto:abordagem' : null, ideia: temIa ? marca : null });
       setHoje((h) => h + 1);
       mudar(id, { estado: 'enviada', texto: typeof j.texto === 'string' ? j.texto : t, contato: typeof j.contatoSalvo === 'string' ? j.contatoSalvo : null });
       if (j.liberaEm) {
@@ -321,6 +333,7 @@ export default function Fila({
       // não foi: o lead sai da fila de vez (status "descartado")
       try {
         await chamar(`/api/leads/${encodeURIComponent(id)}`, { status: 'descartado' }, 'PATCH');
+        await chamar(`/api/leads/${encodeURIComponent(id)}`, { motivoPerda: 'sem_whatsapp' }, 'PATCH').catch(() => null);
         mudar(id, { estado: 'descartada', erro: msg });
       } catch {
         mudar(id, { estado: 'pronto', erro: `${msg} Também não consegui descartar o lead; tente de novo.` });
@@ -336,15 +349,18 @@ export default function Fila({
     if (!r || !lead || bloqueio || faltam > 0 || automatico || r.estado === 'enviando') return;
     const t = r.texto.trim();
     if (!t) return;
-    await mandar(id, t, Boolean(r.resposta));
+    await mandar(id, t, Boolean(r.resposta), marcaDa(r.abertura, r.variacao));
   }
 
   // ------------------------------------------------------------ fila automática
   /*
    * "Iniciar fila" (pedido do Lucas, 02/12): para cada marcado, gera a
-   * abordagem (se ainda não tem), envia e espera um tempo sorteado de 15 a
-   * 60 s, com milésimos, antes do próximo. A cada 6 a 8 envios faz uma pausa
-   * maior (1min30 a 3 min), se a opção estiver ligada. Mensagem parecida
+   * abordagem (se ainda não tem), envia e espera um tempo sorteado de 60 a
+   * 180 s, com milésimos, antes do próximo. A cada 5 a 7 envios faz uma pausa
+   * maior (10 a 25 min), se a opção estiver ligada (tarefa de 04/12, depois do
+   * aparelho removido em 03/12).
+   * Quando o servidor pede para esperar, a espera ganha uns segundos sorteados
+   * a mais: chegar sempre no segundo exato da liberação é ritmo de robô. Mensagem parecida
    * demais com uma enviada (409 do servidor): avisa, gera outra e tenta de
    * novo, até 3 vezes. Roda neste navegador: fechar a aba para a fila.
    */
@@ -369,7 +385,7 @@ export default function Fila({
     const pendentes = [...ativos];
     let feitas = hoje;
     let desdePausa = 0;
-    let proximaPausa = Math.round(sorteio(6, 8));
+    let proximaPausa = Math.round(sorteio(5, 7));
     for (let k = 0; k < pendentes.length; k++) {
       const id = pendentes[k];
       if (pararAuto.current) break;
@@ -380,6 +396,7 @@ export default function Fila({
       const nome = porId.get(id)?.nome || 'lead';
       let texto = (rascunhos[id]?.texto || '').trim();
       let temIa = Boolean(rascunhos[id]?.resposta);
+      let marca = marcaDa(rascunhos[id]?.abertura, rascunhos[id]?.variacao);
       let tentativas = 0;
       let fim: Resultado | null = null;
       while (!pararAuto.current) {
@@ -397,11 +414,12 @@ export default function Fila({
           }
           texto = g.texto.trim();
           temIa = true;
+          marca = marcaDa(g.abertura, g.variacao);
         }
         setPasso(`Enviando para ${nome}…`);
-        const r = await mandar(id, texto, temIa);
+        const r = await mandar(id, texto, temIa, marca);
         if (r.tipo === 'esperar') {
-          await esperar(Math.max(500, r.ate - Date.now()), 'o intervalo mínimo do servidor');
+          await esperar(Math.max(500, r.ate - Date.now()) + sorteio(5_000, 25_000), 'o intervalo mínimo do servidor');
           continue;
         }
         if (r.tipo === 'parecida' && tentativas < 3) {
@@ -433,10 +451,10 @@ export default function Fila({
       if (!restaAlguem || pararAuto.current) continue;
       if (fim.tipo === 'ok' && comPausa && desdePausa >= proximaPausa) {
         desdePausa = 0;
-        proximaPausa = Math.round(sorteio(6, 8));
-        await esperar(sorteio(90_000, 180_000), 'pausa maior, como gente faz');
+        proximaPausa = Math.round(sorteio(5, 7));
+        await esperar(sorteio(600_000, 1_500_000), 'pausa maior, como gente faz');
       } else {
-        await esperar(fim.tipo === 'ok' ? sorteio(15_000, 60_000) : sorteio(3_000, 8_000), 'antes da próxima');
+        await esperar(fim.tipo === 'ok' ? sorteio(60_000, 180_000) : sorteio(3_000, 8_000), 'antes da próxima');
       }
     }
     setPasso(null);
@@ -453,7 +471,9 @@ export default function Fila({
       <section className="rounded-[24px] bg-ceu p-5">
         <p className="flex items-baseline gap-2">
           <span className="text-[34px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{hoje}</span>
-          <span className="text-[14px] font-bold text-zinc-700">de {limite} conversas abertas hoje</span>
+          <span className="text-[14px] font-bold text-zinc-700">
+            de {limite} conversas abertas hoje{semana < 4 ? ` · semana ${semana} de aquecimento do número` : ''}
+          </span>
         </p>
         <span className="mt-3 block h-2.5 overflow-hidden rounded-full bg-white/70">
           <span className="block h-full rounded-full bg-tinta transition-[width] duration-300" style={{ width: `${pct}%` }} />
@@ -548,12 +568,12 @@ export default function Fila({
           {iaLigada && (
             <label className="mt-2 flex items-center gap-2 text-[12.5px] font-semibold text-zinc-700">
               <input type="checkbox" checked={comPausa} onChange={(e) => setComPausa(e.target.checked)} disabled={automatico} className="h-4 w-4 accent-current" />
-              Na fila automática, fazer uma pausa maior (1min30 a 3 min) a cada 6 a 8 envios
+              Na fila automática, fazer uma pausa maior (10 a 25 min) a cada 5 a 7 envios
             </label>
           )}
           {iaLigada && !automatico && (
             <p className="mt-1 text-[12px] font-semibold text-zinc-500">
-              &quot;Iniciar fila&quot; escreve a abordagem de cada marcado, envia e espera de 15 a 60 segundos (sorteado) antes do próximo. Dá para parar a qualquer momento.
+              &quot;Iniciar fila&quot; escreve a abordagem de cada marcado, envia e espera de 1 a 3 minutos (sorteado) antes do próximo. Só envia das 9h às 18h, em dia útil. Dá para parar a qualquer momento.
             </p>
           )}
 

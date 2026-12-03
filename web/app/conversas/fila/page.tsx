@@ -5,7 +5,7 @@ import { sessaoAtual } from '@/lib/conta';
 import { podeUsarConversa } from '@/lib/conversa-contexto';
 import { estadoDoWhatsapp } from '@/lib/evolution';
 import { cabecaLigada } from '@/lib/cabeca';
-import { LIMITE_PRIMEIRAS_POR_DIA, leadsDaFila, primeirasHoje, proximaPrimeiraEm } from '@/lib/fila';
+import { cotaDeHoje, dentroDaJanela, leadsDaFila, primeirasHoje, proximaPrimeiraEm } from '@/lib/fila';
 import Casca from '@/app/casca';
 import Fila from './fila';
 
@@ -23,17 +23,18 @@ export default async function PaginaFila({ searchParams }: { searchParams: Promi
   if (!sessao) redirect('/login');
   if (!podeUsarConversa(sessao.email)) notFound();
 
-  const [todos, hoje, libera, zap] = [
+  const [todos, hoje, libera, zap, cota] = [
     await leadsDaFila(sessao.contaId, 1000),
     await primeirasHoje(sessao.contaId),
     await proximaPrimeiraEm(sessao.contaId),
     await estadoDoWhatsapp().catch(() => 'inexistente' as const),
+    await cotaDeHoje(sessao.contaId),
   ];
 
   /*
    * Duas filas separadas (pedido do Lucas, 02/12/2026): os leads do Google
    * Maps e os da base da Receita (busca por CNAE). Uma lista por vez; o
-   * limite de 25 primeiras mensagens por dia continua valendo para as duas
+   * teto de primeiras mensagens do dia (com a rampa) continua valendo para as duas
    * somadas, porque o WhatsApp é um só.
    */
   const contagem = { google: todos.filter((i) => i.fonte === 'google').length, receita: todos.filter((i) => i.fonte === 'receita').length };
@@ -72,7 +73,9 @@ export default async function PaginaFila({ searchParams }: { searchParams: Promi
         itens={itens}
         enviadasHoje={hoje}
         liberaEmInicial={libera ? libera.toISOString() : null}
-        limite={LIMITE_PRIMEIRAS_POR_DIA}
+        limite={cota.cota}
+        semana={cota.semana}
+        foraDaJanela={!dentroDaJanela()}
         whatsappLigado={zap === 'open'}
         iaLigada={cabecaLigada()}
       />

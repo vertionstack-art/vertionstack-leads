@@ -12,6 +12,12 @@ import { db } from './sql';
 import { saudacao } from './roteiro';
 
 const ABRE = ['Oi', 'Oie', 'Olá', 'Opa', 'Eae', 'Oii', 'Fala', 'Ei', 'E aí', 'Opa opa'];
+/*
+ * "tudo bem?" era o esqueleto de quase toda abertura (04/12/2026). Agora ele
+ * é 1 pergunta entre 14, e metade dos formatos nem tem pergunta: só o
+ * cumprimento, ou cumprimento + um pedido de licença. Medido: em 1000
+ * sorteios, "tudo bem" aparece em menos de 10%.
+ */
 const PERGUNTA = [
   'tudo bem?',
   'tudo certo?',
@@ -20,22 +26,52 @@ const PERGUNTA = [
   'como vai?',
   'tudo bom?',
   'tudo joia?',
-  'tudo bem por aí?',
   'tudo certo por aí?',
   'como vão as coisas?',
   'tudo em ordem?',
   'como está?',
+  'como anda o movimento?',
+  'como está a semana?',
+  'como estão as coisas por aí?',
 ];
+/** um complemento curto depois do cumprimento, sem dizer ainda quem é nem o que vende */
+const CONTEXTO = [
+  'Uma pergunta rápida',
+  'Posso te fazer uma pergunta?',
+  'Tem um minutinho?',
+  'Rapidinho aqui',
+  'Queria falar com vocês',
+  'Te chamo rapidinho',
+  'Posso tomar um minuto seu?',
+];
+const VOCATIVO = ['pessoal', 'gente'];
 
 const sorteio = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
 const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** um cumprimento qualquer, com ou sem o bom dia/boa tarde/boa noite, em formatos diferentes */
-function montar(): string {
+/**
+ * Um cumprimento qualquer, com ou sem o bom dia/boa tarde/boa noite, em
+ * formatos diferentes: só o cumprimento, cumprimento + pergunta, ou
+ * cumprimento + um pedido de licença.
+ */
+export function montar(): string {
   const a = sorteio(ABRE);
   const p = sorteio(PERGUNTA);
+  const c = sorteio(CONTEXTO);
   const h = saudacao();
-  switch (Math.floor(Math.random() * 7)) {
+  switch (Math.floor(Math.random() * 13)) {
+    case 7:
+      return `${a}, ${h.toLowerCase()}!`; // Oi, boa tarde!
+    case 8:
+      return `${h}!`; // Boa tarde!
+    case 9:
+      return `${h}, ${sorteio(VOCATIVO)}!`; // Boa tarde, pessoal!
+    case 10:
+      return `${a}, ${h.toLowerCase()}! ${c}`; // Olá, boa tarde! Uma pergunta rápida
+    case 11:
+      return `${h}! ${c}`; // Boa tarde! Tem um minutinho?
+    case 12:
+      return `${a}! ${c}`; // Opa! Posso te fazer uma pergunta?
     case 0:
       return `${a}, ${p} ${h}!`; // Opa, tudo bem? Boa noite!
     case 1:

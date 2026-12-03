@@ -20,10 +20,12 @@ import { daLinha } from './db';
 import { numeroWhatsapp } from './telefone';
 import { ehAutomatica, segundosDepois } from './automatica';
 
-export const MAX_FOLLOWUPS = 3;
+export const MAX_FOLLOWUPS = 2;
 /** dias de espera antes do 1º, 2º e 3º follow-up, contados da nossa última mensagem */
-export const ESPERA_DIAS = [1, 2, 4];
-export const LIMITE_FOLLOWUPS_POR_DIA = 40;
+export const ESPERA_DIAS = [2, 5];
+export const LIMITE_FOLLOWUPS_POR_DIA = 20;
+/** e no máximo 10 por hora (o teto da conta, lib/guarda-envio, vale por cima) */
+export const LIMITE_FOLLOWUPS_POR_HORA = 10;
 /** mensagens nossas com menos de 3 minutos entre si são o mesmo envio (a abordagem sai em 2 ou 3 balões) */
 const MESMO_ENVIO_MS = 3 * 60_000;
 
@@ -58,6 +60,15 @@ export async function followupsHoje(conta: string): Promise<number> {
     where conta_id = ${conta} and autor = 'eu' and passo = 'followup'
       and (criado_em at time zone 'America/Sao_Paulo')::date = (now() at time zone 'America/Sao_Paulo')::date`;
   return Number(r?.n || 0);
+}
+
+/** follow-ups na última hora (teto de LIMITE_FOLLOWUPS_POR_HORA), e quando a vaga mais velha libera */
+export async function followupsNaHora(conta: string): Promise<{ n: number; liberaEm: string | null }> {
+  const r = await db()`
+    select criado_em from conversa_mensagens
+    where conta_id = ${conta} and autor = 'eu' and passo = 'followup' and criado_em > now() - interval '1 hour'
+    order by criado_em`;
+  return { n: r.length, liberaEm: r.length ? new Date(new Date(r[0].criado_em as string).getTime() + 3600_000).toISOString() : null };
 }
 
 /** os textos dos últimos follow-ups enviados: o servidor barra um novo parecido demais com eles */
@@ -279,9 +290,9 @@ export async function sortearIdeiaFollowup(o: {
   dias: number | null;
   lote?: string[];
 }): Promise<IdeiaFollowup> {
-  const { ARGUMENTOS, ULTIMOS, COMECOS, perfilDoRamo } = await import('./followup-ideias');
-  const doLead = await db()`select ideia from conversa_mensagens where conta_id = ${o.conta} and lead_id = ${o.leadId} and ideia is not null`;
-  const recentes = await db()`select ideia from conversa_mensagens where conta_id = ${o.conta} and ideia is not null order by criado_em desc limit 60`;
+  const { ARGUMENTOS, ULTIMOS, COMECOS, COMECOS_DE_COBRANCA, perfilDoRamo } = await import('./followup-ideias');
+  const doLead = await db()`select ideia from conversa_mensagens where conta_id = ${o.conta} and lead_id = ${o.leadId} and passo = 'followup' and ideia is not null`;
+  const recentes = await db()`select ideia from conversa_mensagens where conta_id = ${o.conta} and passo = 'followup' and ideia is not null order by criado_em desc limit 60`;
   const partes = (l: readonly Record<string, unknown>[]) => l.map((x) => String(x.ideia).split('+'));
   const argDoLead = new Set(partes(doLead).map((x) => x[1]));
   const lote = (o.lote || []).map((x) => x.split('+'));
@@ -292,10 +303,10 @@ export async function sortearIdeiaFollowup(o: {
   const livres = lista.filter((a) => !argEvitar.has(a.id));
   // se tudo já foi usado há pouco, vale qualquer um que este lead ainda não recebeu
   const arg = sortear(livres.length ? livres : lista.filter((a) => !argDoLead.has(a.id)).length ? lista.filter((a) => !argDoLead.has(a.id)) : lista);
-  // o nome da empresa não aparece duas vezes, e o último contato não começa com "não desisti", "insisto"...
+  // o nome da empresa não aparece duas vezes; começo de cobrança ("insisto", "não desisti"...) só no último contato
   const combina = (c: { id: string; texto: string }) =>
     !(c.texto.includes('{empresa}') && arg.texto.includes('{empresa}')) &&
-    !(arg.etapa === 'ultimo' && ['nao-desisti', 'insisto', 'segunda', 'voltei', 'de-novo'].includes(c.id));
+    (arg.etapa === 'ultimo' || !COMECOS_DE_COBRANCA.includes(c.id));
   const possiveis = COMECOS.filter(combina);
   const comecosLivres = possiveis.filter((c) => !comEvitar.has(c.id));
   const com = sortear(comecosLivres.length ? comecosLivres : possiveis);

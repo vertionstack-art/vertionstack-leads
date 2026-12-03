@@ -19,6 +19,7 @@ import type { WebsiteKind } from '@/lib/classify';
 import MenuLateral from './menu-lateral';
 import FichaLead from './ficha-lead';
 import InstalarApp from './instalar-app';
+import MotivoPerda from './motivo-perda';
 
 // --------------------------------------------------------- constantes
 
@@ -208,6 +209,8 @@ export default function Painel({
   const [categorias, setCategorias] = useState<string[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  /** lead que acabou de virar Descartado: pergunta o motivo da perda */
+  const [perdendo, setPerdendo] = useState<{ id: string; nome: string } | null>(null);
 
   const [busca, setBusca] = useState('');
   const [buscaDebounce, setBuscaDebounce] = useState('');
@@ -397,7 +400,8 @@ export default function Painel({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     });
-    if (!r.ok) { setErro('Não consegui salvar a alteração.'); carregar(); }
+    if (!r.ok) { setErro('Não consegui salvar a alteração.'); carregar(); return; }
+    if (patch.status === 'descartado') setPerdendo({ id, nome: leads.find((l) => l.id === id)?.name || 'Lead' });
   }
 
   /** prévia em 1 clique: gera o link (se ainda não tem) e abre numa aba nova */
@@ -1328,6 +1332,15 @@ export default function Painel({
       )}
 
       {instalando && <InstalarApp aoFechar={() => setInstalando(false)} />}
+
+      {perdendo && (
+        <MotivoPerda
+          leadId={perdendo.id}
+          nome={perdendo.nome}
+          aoFechar={() => setPerdendo(null)}
+          aoSalvar={(m) => setLeads((atual) => atual.map((l) => (l.id === perdendo.id ? { ...l, motivoPerda: m } : l)))}
+        />
+      )}
 
       {ficha && (
         <FichaLead key={ficha.id + ficha.aba} leadId={ficha.id} abaInicial={ficha.aba} aoFechar={() => setFicha(null)} aoMudar={carregar} />
