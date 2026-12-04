@@ -62,6 +62,16 @@ export async function POST(req: Request) {
   const soComWhatsapp = c.soComWhatsapp !== false;
   // padrão ligado: quem tem site no ar, mas fraco (nota até 6), também entra
   const siteFraco = c.siteFraco !== false;
+  /*
+   * O que procurar (04/12/2026, sugestão que o Lucas trouxe):
+   *  - semSite: só a ficha do Maps (ou rede social no lugar do site). A venda mais fácil;
+   *  - siteFraco: site no ar mas defasado: nota até 6, OU não se ajusta ao celular,
+   *    OU rodapé com ano antigo (mesmo com nota maior);
+   *  - semAgendamento: site sem agendamento, formulário ou pedido de orçamento,
+   *    mesmo que o resto esteja bom: dá para vender o site com o agendamento junto.
+   */
+  const semSite = c.semSite !== false;
+  const semAgendamento = c.semAgendamento === true;
   // busca fora do Brasil (lib/exterior): o Google em inglês e o filtro que procura e-mail
   const pais = paisExterior(c.pais);
   const exterior = Boolean(pais);
@@ -196,7 +206,7 @@ export async function POST(req: Request) {
     // fora do Brasil o telefone não vira WhatsApp pela regra brasileira de celular
     .map((l) => (pais ? { ...l, whatsapp: null, whatsappFonte: null, telefoneTipo: null } : l));
   // quem vende site só quer os sem site; nas outras ofertas todos entram na conferência
-  const leads = oferta === 'sites' ? todos.filter((l) => l.isLead) : [...todos];
+  const leads = oferta === 'sites' ? (semSite ? todos.filter((l) => l.isLead) : []) : [...todos];
 
   try {
     /*
@@ -225,7 +235,7 @@ export async function POST(req: Request) {
             .catch(() => ({ l, v: null }))
             .then(async ({ l, v }) => {
               let nota: AvaliacaoSite | null = null;
-              if (siteFraco && v?.status === 'ok' && l.website) {
+              if ((siteFraco || semAgendamento) && v?.status === 'ok' && l.website) {
                 nota = await Promise.race([
                   avaliarSite(v.urlFinal || l.website, 8000, exterior).catch(() => null),
                   new Promise<null>((ok) => setTimeout(() => ok(null), 9000)),
@@ -249,11 +259,24 @@ export async function POST(req: Request) {
       pais && bons[0]?.l.website ? { nome: bons[0].l.name, site: bons[0].nota!.url || bons[0].l.website, nota: bons[0].nota!.nota, avaliacoes: bons[0].l.reviews } : null;
     for (const { l, v: conferido, nota } of conferencias) {
       const agora = new Date().toISOString();
-      if (nota && nota.nota <= NOTA_SITE_FRACO) {
+      const problemas = new Set((nota?.problemas || []).map((x) => x.codigo));
+      const notaTxt = nota ? String(nota.nota).replace('.', ',') : '';
+      const fraco = siteFraco && nota && (nota.nota <= NOTA_SITE_FRACO || problemas.has('celular') || problemas.has('ano_antigo'));
+      const semAgenda = semAgendamento && nota && problemas.has('sem_contato');
+      if (nota && (fraco || semAgenda)) {
         sitesFracos++;
-        leads.push({ ...l, isLead: true, siteStatus: 'ok', siteDetalhe: `Site no ar, nota ${String(nota.nota).replace('.', ',')} de 10.`, siteVerificadoEm: agora, siteNota: nota.nota, siteAvaliacao: nota });
+        const detalhe = fraco
+          ? nota.nota <= NOTA_SITE_FRACO
+            ? `Site no ar, nota ${notaTxt} de 10.`
+            : problemas.has('celular')
+              ? `Site no ar, mas não se ajusta ao celular (nota ${notaTxt} de 10).`
+              : `Site no ar, mas com o rodapé de um ano antigo (nota ${notaTxt} de 10).`
+          : `Site no ar sem agendamento, formulário ou pedido de orçamento (nota ${notaTxt} de 10): dá para vender o agendamento junto.`;
+        leads.push({ ...l, isLead: true, siteStatus: 'ok', siteDetalhe: detalhe, siteVerificadoEm: agora, siteNota: nota.nota, siteAvaliacao: nota });
         continue;
       }
+      // site fora do ar é o caso mais quente de "site defasado": vem junto com o site fraco
+      if (!siteFraco) continue;
       // encurtador que não respondeu a tempo também não é site próprio
       const v = conferido ?? (ehEncurtador(l.website) ? { status: 'encurtador' as const, viraLead: true, detalhe: DETALHE_ENCURTADOR } : null);
       if (!v || !v.viraLead) continue;

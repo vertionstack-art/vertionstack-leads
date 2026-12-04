@@ -56,10 +56,11 @@ const ROTULO_DESCARTE: Record<keyof Descartes, string> = {
 const PREFS: Record<Modo, string> = { brasil: 'vl-busca', exterior: 'vl-busca-exterior' };
 const PREF_MODO = 'vl-busca-modo';
 
-interface Prefs { nichos: string[]; extras: string[]; cidade: string; bairros: string; pais: string }
+/** no exterior: os países marcados e, de cada um, as cidades ou regiões (uma por linha; vazio = as cidades médias) */
+interface Prefs { nichos: string[]; extras: string[]; cidade: string; bairros: string; pais: string; paises: string[]; locaisPais: Record<string, string> }
 
 function lerPrefs(modo: Modo): Prefs {
-  const vazio: Prefs = { nichos: [], extras: [], cidade: '', bairros: '', pais: 'US' };
+  const vazio: Prefs = { nichos: [], extras: [], cidade: '', bairros: '', pais: 'US', paises: [], locaisPais: {} };
   try {
     return { ...vazio, ...JSON.parse(localStorage.getItem(PREFS[modo]) || '{}') };
   } catch {
@@ -90,6 +91,11 @@ export default function BuscaGoogle({
   const [soComWhatsapp, setSoComWhatsapp] = useState(true);
   const [modo, setModo] = useState<Modo>('brasil');
   const [pais, setPais] = useState('US');
+  const [paises, setPaises] = useState<string[]>(['US']);
+  const [locaisPais, setLocaisPais] = useState<Record<string, string>>({});
+  // o que procurar (04/12): sem site, site defasado, site sem agendamento
+  const [semSite, setSemSite] = useState(true);
+  const [semAgendamento, setSemAgendamento] = useState(true);
   const [soComEmail, setSoComEmail] = useState(false);
   const [soBemAvaliados, setSoBemAvaliados] = useState(true);
   const [siteFraco, setSiteFraco] = useState(true);
@@ -110,6 +116,16 @@ export default function BuscaGoogle({
     setCidade(p.cidade);
     setBairros(p.bairros);
     setPais(PAISES_EXTERIOR.some((x) => x.id === p.pais) ? p.pais : 'US');
+    // quem tinha um país só salvo continua com ele marcado
+    const marcados = (p.paises || []).filter((id) => PAISES_EXTERIOR.some((x) => x.id === id));
+    setPaises(marcados.length ? marcados : [PAISES_EXTERIOR.some((x) => x.id === p.pais) ? p.pais : 'US']);
+    const lp = p.locaisPais && typeof p.locaisPais === 'object' ? p.locaisPais : {};
+    // quem salvou no formato antigo (uma cidade + "bairros" que eram outras cidades) não perde a lista
+    if (m === 'exterior' && !Object.keys(lp).length && p.cidade.trim()) {
+      const antigo = PAISES_EXTERIOR.some((x) => x.id === p.pais) ? p.pais : 'US';
+      lp[antigo] = [p.cidade.trim(), ...p.bairros.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)].join(String.fromCharCode(10));
+    }
+    setLocaisPais(lp);
   }
 
   useEffect(() => {
@@ -123,10 +139,24 @@ export default function BuscaGoogle({
     carregar(m);
   }, []);
 
-  function guardar(n = nichos, e = extras, c = cidade, b = bairros, pa = pais) {
+  function guardar(n = nichos, e = extras, c = cidade, b = bairros, pa = pais, ps = paises, lp = locaisPais) {
     try {
-      localStorage.setItem(PREFS[modo], JSON.stringify({ nichos: [...n], extras: e, cidade: c, bairros: b, pais: pa }));
+      localStorage.setItem(PREFS[modo], JSON.stringify({ nichos: [...n], extras: e, cidade: c, bairros: b, pais: pa, paises: ps, locaisPais: lp }));
     } catch {}
+  }
+  function alternarPais(id: string) {
+    const novos = paises.includes(id) ? paises.filter((x) => x !== id) : [...paises, id];
+    setPaises(novos);
+    guardar(undefined, undefined, undefined, undefined, undefined, novos);
+  }
+  function mudarLocais(id: string, texto: string) {
+    const novo = { ...locaisPais, [id]: texto };
+    setLocaisPais(novo);
+    guardar(undefined, undefined, undefined, undefined, undefined, undefined, novo);
+  }
+  function somarCidade(id: string, cidadeSugerida: string) {
+    const linhas = (locaisPais[id] || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!linhas.includes(cidadeSugerida)) mudarLocais(id, [...linhas, cidadeSugerida].join('\n'));
   }
 
   function trocarModo(m: Modo) {
@@ -142,17 +172,27 @@ export default function BuscaGoogle({
   }
 
   const exterior = modo === 'exterior';
-  const paisAtual = PAISES_EXTERIOR.find((x) => x.id === pais) ?? PAISES_EXTERIOR[0];
   const nichosPadrao = exterior ? NICHOS_EXTERIOR.map((n) => n.en) : NICHOS_PADRAO;
   const rotuloNicho = (n: string) => (exterior ? NICHOS_EXTERIOR.find((x) => x.en === n)?.pt ?? n : n);
 
-  // no exterior, cidade em branco = o país inteiro, cidade média por cidade média
-  const paisInteiro = exterior && !cidade.trim();
-  const locais = (() => {
-    if (paisInteiro) return paisAtual.cidades;
+  /*
+   * Onde perguntar ao Google. No Brasil: a cidade, ou os bairros dela. No
+   * exterior (04/12): cada país marcado com as suas cidades ou regiões (uma
+   * por linha); país sem nenhuma vale pelas cidades médias dele.
+   */
+  const locais: { pais: string | null; local: string }[] = (() => {
+    if (exterior) {
+      return paises.flatMap((id) => {
+        const p = PAISES_EXTERIOR.find((x) => x.id === id);
+        if (!p) return [];
+        const lista = (locaisPais[id] || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30);
+        return (lista.length ? lista : p.cidades).map((local) => ({ pais: id, local }));
+      });
+    }
     const lista = bairros.split('\n').map((b) => b.trim()).filter(Boolean).slice(0, 30);
-    return lista.length ? lista.map((b) => `${b}, ${cidade.trim()}`) : [cidade.trim()];
+    return (lista.length ? lista.map((b) => `${b}, ${cidade.trim()}`) : [cidade.trim()]).map((local) => ({ pais: null, local }));
   })();
+  const nomeDoPais = (id: string | null) => PAISES_EXTERIOR.find((x) => x.id === id)?.nome ?? '';
   const perguntas = nichos.size * locais.length;
   const totais = linhas.reduce(
     (t, l) => ({
@@ -168,8 +208,12 @@ export default function BuscaGoogle({
   );
 
   async function iniciar() {
-    if (!nichos.size || (!paisInteiro && cidade.trim().length < 2)) {
-      setAviso({ texto: exterior ? 'Escolha pelo menos um nicho.' : 'Escolha pelo menos um nicho e escreva a cidade.' });
+    if (!nichos.size || (exterior ? !paises.length : cidade.trim().length < 2)) {
+      setAviso({ texto: exterior ? 'Escolha pelo menos um nicho e um país.' : 'Escolha pelo menos um nicho e escreva a cidade.' });
+      return;
+    }
+    if (!semSite && !siteFraco && !semAgendamento) {
+      setAviso({ texto: 'Marque pelo menos um tipo de empresa em "O que procurar".' });
       return;
     }
     parar.current = false;
@@ -181,7 +225,7 @@ export default function BuscaGoogle({
     let faltam = quero;
 
     fora: for (const nicho of nichos) {
-      for (const local of locais) {
+      for (const { pais: paisLocal, local } of locais) {
         let pagina: string | null = null;
         let n = 0;
         do {
@@ -194,8 +238,8 @@ export default function BuscaGoogle({
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(
                 exterior
-                  ? { nicho, local, pagina, quero: faltam, siteFraco, pais, soComEmail, soBemAvaliados, minAvaliacoes, maxAvaliacoes }
-                  : { nicho, local, pagina, quero: faltam, soComWhatsapp, siteFraco, minAvaliacoes, maxAvaliacoes },
+                  ? { nicho, local, pagina, quero: faltam, siteFraco, semSite, semAgendamento, pais: paisLocal, soComEmail, soBemAvaliados, minAvaliacoes, maxAvaliacoes }
+                  : { nicho, local, pagina, quero: faltam, soComWhatsapp, siteFraco, semSite, semAgendamento, minAvaliacoes, maxAvaliacoes },
               ),
             }).then((x) => x.json());
           } catch {
@@ -214,13 +258,13 @@ export default function BuscaGoogle({
             break; // erro desta pergunta: segue para a próxima
           }
           if (r.jaFeita) {
-            const pulada: Linha = { chave: `${nicho}|${local}|pulada`, pergunta: `${rotuloNicho(nicho)} ${exterior ? 'in' : 'em'} ${local}`, pagina: 0, comercios: 0, comSite: 0, jaTinha: 0, novos: 0, descartados: 0, confirmados: 0, nota: 'pulada' };
+            const pulada: Linha = { chave: `${nicho}|${local}|pulada`, pergunta: `${rotuloNicho(nicho)} ${exterior ? 'in' : 'em'} ${local}${paisLocal ? ` · ${nomeDoPais(paisLocal)}` : ''}`, pagina: 0, comercios: 0, comSite: 0, jaTinha: 0, novos: 0, descartados: 0, confirmados: 0, nota: 'pulada' };
             setLinhas((l) => [...l, pulada]);
             break; // próxima pergunta
           }
           faltam -= r.novos;
           // a linha é montada já, com o número desta página: o React aplica depois
-          const linha: Linha = { chave: `${nicho}|${local}|${n}`, pergunta: `${rotuloNicho(nicho)} ${exterior ? 'in' : 'em'} ${local}${r.traduzido ? ` (buscou “${r.traduzido}”)` : ''}`, pagina: n, comercios: r.comercios, comSite: r.comSite, jaTinha: r.jaTinha, novos: r.novos, descartados: Object.values((r.descartados || {}) as Record<string, number>).reduce((a, b) => a + b, 0), confirmados: (exterior ? r.comEmail : r.comWhatsappLink) || 0, fracos: r.sitesFracos || 0, nota: r.retomada ? 'continuou' : undefined };
+          const linha: Linha = { chave: `${nicho}|${local}|${n}`, pergunta: `${rotuloNicho(nicho)} ${exterior ? 'in' : 'em'} ${local}${paisLocal ? ` · ${nomeDoPais(paisLocal)}` : ''}${r.traduzido ? ` (buscou “${r.traduzido}”)` : ''}`, pagina: n, comercios: r.comercios, comSite: r.comSite, jaTinha: r.jaTinha, novos: r.novos, descartados: Object.values((r.descartados || {}) as Record<string, number>).reduce((a, b) => a + b, 0), confirmados: (exterior ? r.comEmail : r.comWhatsappLink) || 0, fracos: r.sitesFracos || 0, nota: r.retomada ? 'continuou' : undefined };
           if (r.descartados) setDescartes((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v + ((r.descartados as Record<string, number>)[k] || 0)])) as unknown as Descartes);
           setLinhas((l) => [...l, linha]);
           if (r.fim) break fora;
@@ -350,25 +394,63 @@ export default function BuscaGoogle({
 
         <fieldset disabled={rodando} className="grid gap-4 md:grid-cols-2">
           <legend className="mb-3 flex items-center gap-2.5 text-[16px] font-extrabold"><span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-manteiga text-[13px] font-extrabold">2</span>Onde</legend>
-          {exterior && (
-            <label className="block">
-              <span className="text-[12.5px] font-bold">País</span>
-              <select
-                value={pais}
-                onChange={(e) => {
-                  setPais(e.target.value);
-                  guardar(undefined, undefined, undefined, undefined, e.target.value);
-                }}
-                className="mt-1.5 w-full rounded-full bg-zinc-100 px-4 py-2.5 text-[14px] font-semibold outline-none focus:ring-2 focus:ring-tinta"
-              >
+          {exterior ? (
+            <div className="md:col-span-2">
+              <span className="text-[12.5px] font-bold">Países (marque um ou vários)</span>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {PAISES_EXTERIOR.map((x) => (
-                  <option key={x.id} value={x.id}>{x.nome}</option>
+                  <button
+                    key={x.id}
+                    type="button"
+                    aria-pressed={paises.includes(x.id)}
+                    onClick={() => alternarPais(x.id)}
+                    className={`min-h-[36px] rounded-full px-3.5 text-[12.5px] font-bold transition-colors ${paises.includes(x.id) ? 'bg-tinta text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`}
+                  >
+                    {x.nome}
+                  </button>
                 ))}
-              </select>
-            </label>
-          )}
+              </div>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                {paises.map((id) => {
+                  const p = PAISES_EXTERIOR.find((x) => x.id === id);
+                  if (!p) return null;
+                  const vazio = !(locaisPais[id] || '').trim();
+                  return (
+                    <div key={id} className="rounded-[18px] bg-zinc-50 p-3">
+                      <label className="block">
+                        <span className="text-[12.5px] font-bold">Cidades ou regiões em {p.nome} (uma por linha)</span>
+                        <textarea
+                          value={locaisPais[id] || ''}
+                          onChange={(e) => mudarLocais(id, e.target.value)}
+                          rows={3}
+                          placeholder={`${p.exemploCidade.replace(/^Ex\.:\s*/, '')}\n(em branco = as ${p.cidades.length} cidades médias)`}
+                          className="mt-1.5 w-full resize-y rounded-[14px] bg-white px-3.5 py-2 text-[13.5px] outline-none focus:ring-2 focus:ring-tinta"
+                        />
+                      </label>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {p.cidades.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => somarCidade(id, c)}
+                            className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-bold text-zinc-600 ring-1 ring-zinc-200 hover:text-tinta"
+                          >
+                            + {c}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 text-[11.5px] text-zinc-500">
+                        {vazio ? `Em branco: busca nas ${p.cidades.length} cidades médias de ${p.nome}.` : 'Pode ser cidade, bairro com a cidade ou região (ex.: "Downtown, Austin, TX", "Orange County, CA").'}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <>
           <label className="block">
-            <span className="text-[12.5px] font-bold">{exterior ? 'Cidade (opcional)' : 'Cidade'}</span>
+            <span className="text-[12.5px] font-bold">Cidade</span>
             <input
               value={cidade}
               onChange={(e) => {
@@ -376,12 +458,12 @@ export default function BuscaGoogle({
                 guardar(undefined, undefined, e.target.value);
               }}
               maxLength={60}
-              placeholder={exterior ? `Em branco = ${paisAtual.nome} inteiro` : 'Ex.: Gurupi - TO'}
+              placeholder="Ex.: Gurupi - TO"
               className="mt-1.5 w-full rounded-full bg-zinc-100 px-4 py-2.5 text-[14px] outline-none focus:ring-2 focus:ring-tinta"
             />
           </label>
           <label className="block md:row-span-2">
-            <span className="text-[12.5px] font-bold">{exterior ? 'Bairros ou regiões (opcional, um por linha)' : 'Bairros (opcional, um por linha)'}</span>
+            <span className="text-[12.5px] font-bold">Bairros (opcional, um por linha)</span>
             <textarea
               value={bairros}
               onChange={(e) => {
@@ -389,32 +471,14 @@ export default function BuscaGoogle({
                 guardar(undefined, undefined, undefined, e.target.value);
               }}
               rows={4}
-              placeholder={exterior ? paisAtual.exemploBairros : 'Centro\nSetor Aeroporto\nJardim Tocantins'}
+              placeholder={'Centro\nSetor Aeroporto\nJardim Tocantins'}
               className="mt-1.5 w-full resize-y rounded-[18px] bg-zinc-100 px-4 py-2.5 text-[14px] outline-none focus:ring-2 focus:ring-tinta"
             />
           </label>
-          {exterior && (
-            <div className="flex flex-wrap gap-1.5 md:col-span-1">
-              {paisAtual.cidades.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => {
-                    setCidade(c);
-                    guardar(undefined, undefined, c);
-                  }}
-                  className={`rounded-full px-3 py-1.5 text-[12px] font-bold ${cidade === c ? 'bg-tinta text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
+            </>
           )}
           <p className="text-[12px] leading-relaxed text-zinc-500">
-            {exterior &&
-              (paisInteiro
-                ? `País inteiro: a busca passa pelas ${paisAtual.cidades.length} cidades médias de ${paisAtual.nome} (as da lista acima), uma por uma. `
-                : 'Deixe a cidade em branco para buscar no país inteiro. Cidade média rende mais que capital: muito comércio local e menos gente oferecendo site. ')}
+            {exterior && `${locais.length} lugar${locais.length === 1 ? '' : 'es'} para buscar, em ${paises.length} país${paises.length === 1 ? '' : 'es'}. Cidade média rende mais que capital: muito comércio local e menos gente oferecendo site. `}
             O Google mostra no máximo 60 comércios por busca. Em cidade grande, liste os bairros para achar mais.
           </p>
         </fieldset>
@@ -503,22 +567,30 @@ export default function BuscaGoogle({
               Abaixo do mínimo costuma ser negócio parado ou recém-aberto. O máximo fica vazio de propósito: até 04/12, quem tinha 350 ou mais respondeu 41%, mais que o dobro dos outros. Para testar um teto, é só preencher.
             </span>
           </div>
-          <label className="mt-2 flex cursor-pointer items-start gap-3 rounded-[18px] bg-ceu/70 px-4 py-3">
-            <input
-              type="checkbox"
-              checked={siteFraco}
-              onChange={(e) => setSiteFraco(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#0b0b0f]"
-            />
-            <span>
-              <span className="block text-[13px] font-bold">Trazer quem tem site fraco (nota até 6)</span>
-              <span className="block text-[12px] leading-relaxed text-zinc-600">
-                {exterior
-                  ? 'Quem tem site no ar ganha uma nota de 0 a 10 (contato direto, telefone clicável, formulário ou agendamento, celular, cadeado…). Até 6 vira lead, com os problemas anotados.'
-                  : 'Quem tem site no ar ganha uma nota de 0 a 10 (botão de WhatsApp, telefone clicável, formulário, celular, cadeado…). Até 6 vira lead, com os problemas anotados.'}
-              </span>
-            </span>
-          </label>
+          <div className="mt-2 rounded-[18px] bg-ceu/70 px-4 py-3">
+            <span className="block text-[13px] font-bold">O que procurar</span>
+            <span className="block text-[12px] leading-relaxed text-zinc-600">Junte com a faixa de avaliações acima: muitas avaliações + site ruim é empresa com cliente e dinheiro, e imagem defasada.</span>
+            {[
+              { v: semSite, set: setSemSite, titulo: 'Sem site (só a ficha do Maps ou uma rede social)', texto: 'A venda mais fácil: resolve na hora um problema de credibilidade.' },
+              {
+                v: siteFraco,
+                set: setSiteFraco,
+                titulo: 'Site antigo, fora do ar ou que não abre bem no celular',
+                texto: exterior
+                  ? 'Quem tem site ganha uma nota de 0 a 10 (contato, telefone clicável, agendamento, celular, cadeado…). Entra quem tira até 6, quem não se ajusta ao celular e quem tem o rodapé com ano antigo, mesmo com nota maior.'
+                  : 'Quem tem site ganha uma nota de 0 a 10 (WhatsApp, telefone clicável, formulário, celular, cadeado…). Entra quem tira até 6, quem não se ajusta ao celular e quem tem o rodapé com ano antigo, mesmo com nota maior.',
+              },
+              { v: semAgendamento, set: setSemAgendamento, titulo: 'Site sem agendamento ou pedido de orçamento online', texto: 'Mesmo com o resto bom: dá para vender o site com o agendamento junto, e o projeto vale mais.' },
+            ].map((o) => (
+              <label key={o.titulo} className="mt-2.5 flex cursor-pointer items-start gap-3">
+                <input type="checkbox" checked={o.v} onChange={(e) => o.set(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#0b0b0f]" />
+                <span>
+                  <span className="block text-[13px] font-bold">{o.titulo}</span>
+                  <span className="block text-[12px] leading-relaxed text-zinc-600">{o.texto}</span>
+                </span>
+              </label>
+            ))}
+          </div>
         </fieldset>
 
         {aviso && (
@@ -544,7 +616,7 @@ export default function BuscaGoogle({
               <Play aria-hidden className="h-4 w-4" fill="currentColor" /> Buscar
             </button>
           )}
-          {!rodando && nichos.size > 0 && (cidade.trim() || paisInteiro) && (
+          {!rodando && nichos.size > 0 && (exterior ? paises.length > 0 : cidade.trim()) && (
             <p className="text-[12.5px] text-zinc-500">
               {perguntas} {perguntas === 1 ? 'busca' : 'buscas'} ({nichos.size} {nichos.size === 1 ? 'nicho' : 'nichos'} × {locais.length}{' '}
               {locais.length === 1 ? 'lugar' : 'lugares'}), até juntar {quero} {quero === 1 ? 'lead' : 'leads'}.
