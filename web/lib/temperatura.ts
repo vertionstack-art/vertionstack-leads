@@ -223,6 +223,73 @@ function pesoRamo(lead: Lead): { pontos: number; motivo: string | null } {
   }
 }
 
+/**
+ * Leads da Receita (busca por CNAE e lista de CNPJ) não têm avaliação nem
+ * estrela do Google: com os pesos 2 e 3 zerados, todos saíam frios (pedido
+ * do Lucas, 04/12/2026). No lugar deles entra o que o cadastro da Receita
+ * diz da empresa, valendo os mesmos 40 pontos: tempo de mercado, capital
+ * social, porte e sócios. Ainda não há resposta suficiente desses leads para
+ * calibrar (13 abordados, nenhuma resposta até 04/12): os pesos são de
+ * bom senso, e o Placar por fonte é onde conferir depois.
+ */
+interface Receita {
+  anosDeMercado?: number | null;
+  capitalSocial?: number | null;
+  porteSugerido?: string | null;
+  mei?: boolean;
+  irregular?: boolean;
+  situacao?: string | null;
+  email?: string | null;
+  socios?: unknown[];
+}
+
+function receitaDo(lead: Lead): Receita | null {
+  let v: unknown = lead.cnpj;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  return v && typeof v === 'object' ? (v as Receita) : null;
+}
+
+const EMAIL_GRATIS = /@(gmail|hotmail|outlook|yahoo|bol|uol|live|icloud|terra|ig|globo|msn|me)\./i;
+
+function pesoEmpresa(r: Receita): { pontos: number; motivos: string[]; freios: string[] } {
+  const motivos: string[] = [];
+  const freios: string[] = [];
+  let pontos = 0;
+
+  // tempo de mercado (até 15): empresa recém-aberta também é momento bom, porque está montando a presença agora
+  const anos = r.anosDeMercado;
+  if (anos !== null && anos !== undefined) {
+    if (anos >= 10) { pontos += 15; motivos.push(`${anos} anos de empresa: negócio consolidado.`); }
+    else if (anos >= 3) { pontos += 12; motivos.push(`${anos} anos de empresa: já passou da fase de risco.`); }
+    else if (anos >= 1) pontos += 7;
+    else { pontos += 10; motivos.push('Abriu há menos de 1 ano: está montando a presença agora.'); }
+  }
+
+  // capital social (até 15): o único sinal de dinheiro que a Receita dá
+  const cap = r.capitalSocial ?? 0;
+  const reais = cap.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+  if (cap >= 100_000) { pontos += 15; motivos.push(`Capital social de ${reais}: tem fôlego para investir.`); }
+  else if (cap >= 50_000) { pontos += 12; motivos.push(`Capital social de ${reais}.`); }
+  else if (cap >= 20_000) pontos += 8;
+  else if (cap >= 10_000) pontos += 5;
+  else if (cap >= 5_000) pontos += 2;
+  else freios.push(cap > 0 ? `Capital social baixo (${reais}): pode não ter verba agora.` : 'Sem capital social informado.');
+
+  // porte e sócios (até 10)
+  if (r.porteSugerido === 'pequena' || r.porteSugerido === 'media') { pontos += 6; motivos.push('Pequena empresa, não microempresa: fatura mais.'); }
+  if (r.mei) freios.push('É MEI: faturamento limitado.');
+  const socios = r.socios?.length ?? 0;
+  if (socios >= 2) { pontos += 4; motivos.push(`${socios} sócios no quadro.`); }
+
+  return { pontos, motivos, freios };
+}
+
 const ROTULOS: Record<Nivel, string> = {
   quente: 'Quente',
   morno: 'Morno',
@@ -235,8 +302,22 @@ export function temperaturaDoLead(lead: Lead): Temperatura {
 
   const vendeSite = !lead.oferta || lead.oferta === 'sites';
   const presenca = vendeSite ? pesoPresenca(lead) : pesoDaOferta(lead);
-  const movimento = pesoMovimento(lead.reviews);
-  const reputacao = pesoReputacao(lead.rating, lead.reviews);
+  const receita = ['cnae', 'cnpj'].includes(lead.origem) && (lead.reviews ?? 0) === 0 ? receitaDo(lead) : null;
+  const empresa = receita ? pesoEmpresa(receita) : null;
+  // lead da Receita: tempo, capital e porte tomam o lugar de avaliações e estrelas (que ele não tem)
+  const movimento = empresa ? { pontos: empresa.pontos, motivo: null, freio: null } : pesoMovimento(lead.reviews);
+  const reputacao = empresa ? { pontos: 0, motivo: null, freio: null } : pesoReputacao(lead.rating, lead.reviews);
+
+  /*
+   * "Sem site" num lead da Receita é só o que não foi conferido. E-mail com
+   * domínio próprio (@empresa.com.br) quase sempre tem site no mesmo
+   * endereço: aí a falta de site deixa de contar como argumento.
+   */
+  const dominio = receita?.email && !EMAIL_GRATIS.test(receita.email) ? receita.email.split('@')[1]?.toLowerCase() : null;
+  if (vendeSite && dominio && lead.websiteKind === 'none') {
+    presenca.pontos = 6;
+    presenca.motivo = null;
+  }
   const insta = vendeSite ? pesoInstagram(lead) : { pontos: 0, motivo: null };
   const ramo = pesoRamo(lead);
   const perfil = pesoPerfil(lead);
@@ -247,6 +328,11 @@ export function temperaturaDoLead(lead: Lead): Temperatura {
   }
   for (const f of [movimento.freio, reputacao.freio]) {
     if (f) freios.push(f);
+  }
+  if (empresa) {
+    motivos.splice(1, 0, ...empresa.motivos);
+    freios.push(...empresa.freios);
+    if (dominio && vendeSite && lead.websiteKind === 'none') freios.push(`Usa e-mail @${dominio}: deve ter site nesse endereço. Confira antes de dizer que não tem.`);
   }
 
   let pontos = Math.min(100, presenca.pontos + movimento.pontos + reputacao.pontos + insta.pontos + perfil.pontos + ramo.pontos + contato);
@@ -285,8 +371,22 @@ export function temperaturaDoLead(lead: Lead): Temperatura {
     }
   }
 
+  // empresa baixada, suspensa ou inapta na Receita não compra nada
+  if (receita?.irregular) {
+    pontos = Math.round(pontos * 0.3);
+    freios.push(`Situação na Receita: ${String(receita.situacao || 'irregular').toLowerCase()}.`);
+  }
+
   pontos = Math.max(0, Math.min(100, pontos));
-  const nivel: Nivel = pontos >= 62 ? 'quente' : pontos >= 38 ? 'morno' : 'frio';
+  /*
+   * Lead da Receita tem teto mais baixo (sem estrela, sem Instagram, sem
+   * perfil do Google para pontuar) e todos começam com o mesmo "sem site"
+   * não conferido. Com os cortes do Google, 81% saíam mornos e a cor não
+   * separava ninguém (medido em 04/12 nos 352 leads de CNAE). Os cortes
+   * daqui deixam ~15% quentes e metade fria.
+   */
+  const [corteQuente, corteMorno] = empresa ? [55, 45] : [62, 38];
+  const nivel: Nivel = pontos >= corteQuente ? 'quente' : pontos >= corteMorno ? 'morno' : 'frio';
 
   return { pontos, nivel, rotulo: ROTULOS[nivel], motivos, freios };
 }

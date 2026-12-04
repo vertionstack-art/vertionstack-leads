@@ -34,6 +34,7 @@ export async function GET(_req: Request, ctx: Ctx) {
       tipo: l.tipo,
       interesse: l.interesse,
       ideia: l.ideia || '',
+      receita: l.cnpj || null,
     },
   });
 }

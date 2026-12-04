@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { MessageCircle, Store, UserRound, X } from 'lucide-react';
 import { INTERESSES } from '@/lib/interesses';
+import DadosReceita from './dados-receita';
 
 /**
  * Corrigir os dados de um lead: o WhatsApp que não funcionou, o nome, o site,
@@ -25,6 +26,7 @@ interface Dados {
   tipo: 'comercio' | 'pessoa';
   interesse: string[];
   ideia: string;
+  receita?: unknown;
 }
 
 /** aceita "@fulano", "fulano" ou a URL inteira e guarda sempre como link */
@@ -141,6 +143,7 @@ export default function EditarLeadModal({
 
           {d && (
             <>
+              {d.receita ? <div className="-mt-2 mb-5"><DadosReceita cnpj={d.receita} aberto /></div> : null}
               <div role="radiogroup" aria-label="Quem é o lead" className="mb-5 grid grid-cols-2 gap-2">
                 {([
                   { v: 'comercio', r: 'Comércio', Icone: Store, fundo: 'bg-ceu' },

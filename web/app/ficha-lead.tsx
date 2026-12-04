@@ -9,6 +9,7 @@ import { aplicarModelo, linkComTexto, MARCADORES, mensagemPronta, virarModelo, t
 import { rotuloDoInteresse } from '@/lib/interesses';
 import EditarLeadModal from './editar-lead-modal';
 import AvaliacaoDoSite from './avaliacao-site';
+import DadosReceita from './dados-receita';
 import type { AvaliacaoSite } from '@/lib/nota-site';
 
 /**
@@ -45,6 +46,7 @@ interface LeadFicha {
   tipo: 'comercio' | 'pessoa';
   interesse: string[];
   ideia: string | null;
+  cnpj?: unknown;
 }
 
 interface Modelo {
@@ -363,6 +365,7 @@ export default function FichaLead({
                 <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-tinta">{lead.ideia}</p>
               </details>
             )}
+            {lead?.cnpj ? <DadosReceita cnpj={lead.cnpj} /> : null}
           </div>
           <button type="button" onClick={aoFechar} aria-label="Fechar" className="rounded-full p-2 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-tinta">
             <X className="h-5 w-5" />
