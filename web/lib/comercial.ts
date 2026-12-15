@@ -72,6 +72,8 @@ export interface FichaComercial {
    */
   contato: { quemProcurou: 'nos' | 'ele' | null; motivo: string | null; perguntouAssunto: boolean };
   fatos: string[];
+  /** o único fato é o cadastro público da empresa (lead da busca por CNAE ou lista de CNPJ) */
+  soReceita?: boolean;
   oportunidades: Oportunidade[];
   naoSabemos: string[];
   followUp: {
@@ -117,6 +119,8 @@ export interface LeadComercial {
   lembreteTexto: string | null;
   /** o que o cadastro público da empresa (CNPJ na Receita) diz: atividade, cidade, tempo de empresa */
   receita?: string[];
+  /** false = o lead nunca foi visto no Google (veio da Receita e não passou pelo Achar no Maps): "sem site" aí não é fato */
+  vistoNoGoogle?: boolean;
 }
 
 export interface FalaComercial {
@@ -163,7 +167,10 @@ function oportunidadesDe(l: LeadComercial, s: LeituraSite | null): Oportunidade[
   }
   const ks = l.websiteKind;
   const st = l.siteStatus || '';
-  if (ks === 'none') o.push({ servico: 'site', motivo: 'O perfil no Google não tem endereço de site (fato). Isso NÃO prova perda de cliente: pergunte onde indicam a informação que o cliente procura.' });
+  // lead da Receita sem passar pelo Maps: ninguém viu perfil no Google, então "não tem site" seria inventado
+  if (ks === 'none' && l.vistoNoGoogle === false) {
+    /* nada a afirmar sobre site */
+  } else if (ks === 'none') o.push({ servico: 'site', motivo: 'O perfil no Google não tem endereço de site (fato). Isso NÃO prova perda de cliente: pergunte onde indicam a informação que o cliente procura.' });
   else if (ks === 'social' || st === 'virou_social') o.push({ servico: 'site', motivo: 'O "site" no Google leva para rede social ou página de links, não para um site próprio.' });
   else if (st === 'encurtador') o.push({ servico: 'site', motivo: 'O "site" no Google é só um link encurtado, não um site próprio.' });
   else if (['fora_do_ar', 'nao_encontrado', 'certificado_vencido'].includes(st)) o.push({ servico: 'site', motivo: `O site cadastrado no Google tem problema: ${l.siteDetalhe || 'não abre'}.` });
@@ -306,6 +313,8 @@ export function fichaComercial(l: LeadComercial, s: LeituraSite | null, conversa
     estagio,
     contato: contatoDe(l, conversa),
     fatos: fatosDe(l, s, conversa),
+    // só o CNPJ como fonte (sem nota no Google, site nem Instagram): a regra do fato precisa ser dita com todas as letras
+    soReceita: Boolean(l.receita?.length) && !l.rating && !l.reviews && !l.website && !l.instagram,
     oportunidades: oportunidadesDe(l, s),
     naoSabemos: naoSabemosDe(l, s, conversa),
     followUp: followUpDe(conversa, estagio, agora),
@@ -330,6 +339,9 @@ export function fichaEmTexto(f: FichaComercial): string {
     ...(f.fatos.length ? f.fatos.map((x) => `- ${x}`) : ['- quase nada além do nome']),
     'Oportunidades possíveis (HIPÓTESES: pergunte ou confirme antes de afirmar; escolha no máximo uma por mensagem):',
     ...(f.oportunidades.length ? f.oportunidades.map((o) => `- ${o.servico}: ${o.motivo}`) : ['- nenhuma evidente: prefira abordagem exploratória (pergunte, não diagnostique)']),
+    f.soReceita
+      ? 'LEAD DO CADASTRO DE EMPRESAS (CNPJ): a atividade e a cidade acima SÃO o fato verificado desta abordagem (dado público). Não devolva "confirmar_com_voce" por falta de Google, site ou Instagram: escreva a abordagem confirmando a atividade e a cidade ("Vocês trabalham com X aqui em Y, certo?") e a pergunta da rotina, sem dizer de onde veio o dado.'
+      : null,
     f.naoSabemos.length ? `Ainda não sabemos: ${f.naoSabemos.join(' ')}` : null,
     `Follow-up: ${f.followUp.recomendacao}`,
     '</ficha_comercial>',

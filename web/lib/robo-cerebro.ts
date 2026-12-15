@@ -359,7 +359,29 @@ export const EXPLICA_BARRADO: Record<MotivoBarrado, string> = {
   compromisso: 'assumia um compromisso (agendar, marcar, prometer retorno) que é seu',
 };
 
-/** compatibilidade: o código antigo chamava mensagensSeguras(m, links) → balões ou null */
+/**
+ * A barreira das mensagens que o LUCAS manda (copiloto, fila): ele é humano
+ * e assina como ele mesmo ("Aqui é o Lucas"), a abordagem tem o cumprimento
+ * ("Tudo bem?") além da pergunta, e com proposta ele pode falar o valor
+ * confirmado. Por isso não usa as regras do robô (se passar pelo Lucas, uma
+ * pergunta só, sem valor), só as que valem para qualquer texto: nada de
+ * [marcador] sem preencher, comando vazado, "pesquisei" sem registro e link
+ * fora da lista. Promessa, número inventado e clichê o copiloto já trata.
+ * Corrigido em 15/12/2026: com as regras do robô, toda abordagem era barrada.
+ */
+export function conferirMensagemDoLucas(texto: string, links: string[]): { ok: true } | { ok: false; motivo: MotivoBarrado } {
+  const t = texto.trim();
+  if (!t) return { ok: false, motivo: 'vazio' };
+  if (/\[[^\]]+\]|\{[a-z_]+\}/i.test(t)) return { ok: false, motivo: 'marcador' };
+  if (VAZAMENTO.test(t)) return { ok: false, motivo: 'vazamento' };
+  if (PESQUISEI.test(t)) return { ok: false, motivo: 'pesquisa' };
+  const conhecidos = links.map((l) => l.replace(/[.,;!?)]+$/, '').replace(/\/$/, ''));
+  const urls = t.match(/https?:\/\/[^\s)>\]]+/g) || [];
+  if (urls.some((u) => !conhecidos.includes(u.replace(/[.,;!?)]+$/, '').replace(/\/$/, '')))) return { ok: false, motivo: 'link' };
+  return { ok: true };
+}
+
+/** compatibilidade: o código antigo chamava mensagensSeguras(m, links) → balões ou null (regras do ROBÔ) */
 export function mensagensSeguras(mensagens: string[], links: string[]): string[] | null {
   const r = conferirMensagens(mensagens, links, { primeiraIntervencao: false });
   return r.ok ? r.baloes : null;

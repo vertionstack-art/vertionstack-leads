@@ -19,7 +19,7 @@
  */
 
 import { perguntarJson } from './cabeca';
-import { mensagensSeguras } from './robo-cerebro';
+import { conferirMensagemDoLucas, EXPLICA_BARRADO } from './robo-cerebro';
 import type { ConfigRobo } from './robo-config';
 import { ESTAGIOS, SERVICOS, fichaEmTexto, type FichaComercial } from './comercial';
 import { saudacao } from './roteiro';
@@ -111,7 +111,7 @@ const AJUSTE_TOM: Record<Tom, string> = {
 
 const TAREFA_TEXTO: Record<Tarefa, string> = {
   abordagem:
-    'PRIMEIRA mensagem de WhatsApp, enviada pelo próprio Lucas (humano, que revisa antes). Escreva 2 balões separados por UMA LINHA EM BRANCO: 1) só o cumprimento da hora, curto ("Oi, boa tarde! Tudo bem?"); 2) "Aqui é o Lucas, da Vertion Stack." + UM fato VERIFICADO da ficha (com fonte: o que foi visto no perfil do Google, no site ou no Instagram) dito como observação ("Vi que o link de vocês no Google abre o Instagram.") + UMA pergunta simples sobre a rotina ligada a esse fato ("Quando alguém quer ver o cardápio do dia, costuma encontrar por lá ou pede aqui?"). Sem preço, sem oferta grátis, sem prévia, sem proposta, sem pedir o responsável, sem "pesquisei no Google", sem elogio, sem dizer que algo "faz perder cliente". Use a biblioteca de situações: A sem endereço próprio encontrado (onde indicam a informação?), B site visualmente antigo (pergunta sobre o uso, não sobre a aparência), C site indisponível (perguntar se usam outro endereço), D formulário difícil no celular, E vários canais/unidades, F agenda online existente (o pessoal marca direto?), G muitas avaliações (só conteúdo realmente lido; nota boa não prova vendas), H pouca informação. Se o único fato é o cadastro da empresa (CNPJ), use a atividade e a cidade como confirmação, sem dizer de onde veio ("Vocês trabalham com construção aqui em Patos, certo?") + a pergunta da rotina; nunca "vi no seu CNPJ", "na Receita" nem o tempo de empresa como elogio. Se a ficha NÃO tem fato verificável (situação H), não invente: acao "confirmar_com_voce", mensagem vazia e "precisa_confirmar" explicando o que falta conferir. Se a conversa já começou, avise em "leitura" e escreva a continuação certa em UMA mensagem, sem se apresentar de novo.',
+    'PRIMEIRA mensagem de WhatsApp, enviada pelo próprio Lucas (humano, que revisa antes). Escreva 2 balões separados por UMA LINHA EM BRANCO: 1) só o cumprimento da hora, curto ("Oi, boa tarde! Tudo bem?"); 2) "Aqui é o Lucas, da Vertion Stack." + UM fato VERIFICADO da ficha (com fonte: o que foi visto no perfil do Google, no site, no Instagram ou o cadastro público da empresa/CNPJ) dito como observação ("Vi que o link de vocês no Google abre o Instagram.") + UMA pergunta simples sobre a rotina ligada a esse fato ("Quando alguém quer ver o cardápio do dia, costuma encontrar por lá ou pede aqui?"). Sem preço, sem oferta grátis, sem prévia, sem proposta, sem pedir o responsável, sem "pesquisei no Google", sem elogio, sem dizer que algo "faz perder cliente". Use a biblioteca de situações: A sem endereço próprio encontrado (onde indicam a informação?), B site visualmente antigo (pergunta sobre o uso, não sobre a aparência), C site indisponível (perguntar se usam outro endereço), D formulário difícil no celular, E vários canais/unidades, F agenda online existente (o pessoal marca direto?), G muitas avaliações (só conteúdo realmente lido; nota boa não prova vendas), H pouca informação. Se o único fato é o cadastro da empresa (CNPJ), use a atividade e a cidade como confirmação, sem dizer de onde veio ("Vocês trabalham com construção aqui em Patos, certo?") + a pergunta da rotina; nunca "vi no seu CNPJ", "na Receita" nem o tempo de empresa como elogio. Se a ficha NÃO tem fato verificável (situação H), não invente: acao "confirmar_com_voce", mensagem vazia e "precisa_confirmar" explicando o que falta conferir. Se a conversa já começou, avise em "leitura" e escreva a continuação certa em UMA mensagem, sem se apresentar de novo.',
   resposta:
     'Resposta à última mensagem do contato. Primeiro entenda o que ele quis dizer (dúvida, interesse, objeção, recusa, pergunta de preço, só educação, correção de uma hipótese). Responda isso antes de puxar qualquer próximo passo. Aproveite um detalhe da resposta dele. Se o processo dele já funciona, agradeça e encerre (acao "encerrar"), sem nova oferta. Não recomece a apresentação.',
   followup:
@@ -374,10 +374,11 @@ export async function gerarCopiloto(e: EntradaCopiloto): Promise<ResultadoCopilo
   }
   const resposta = r!;
 
-  // a mesma barreira do robô: link desconhecido, [colchete] ou negar ser robô
+  // a barreira das mensagens do Lucas (não a do robô: ele assina como ele mesmo)
   for (const campo of ['mensagem', 'alternativa'] as const) {
-    if (resposta[campo] && !mensagensSeguras([resposta[campo]], e.links)) {
-      avisos.push(campo === 'mensagem' ? 'A mensagem tinha um trecho que não pode sair (link desconhecido, [colchetes] ou negar ser robô) e foi retirada. Gere de novo.' : '');
+    const c = resposta[campo] ? conferirMensagemDoLucas(resposta[campo], e.links) : null;
+    if (c && !c.ok) {
+      avisos.push(campo === 'mensagem' ? `A mensagem foi retirada porque ${EXPLICA_BARRADO[c.motivo]}. Gere de novo.` : '');
       resposta[campo] = '';
     }
   }

@@ -59,6 +59,7 @@ export function leadComercialDe(lead: Lead): LeadComercial {
     lembreteEm: lead.lembreteEm,
     lembreteTexto: lead.lembreteTexto,
     receita: fatosDaReceita(lead.cnpj),
+    vistoNoGoogle: Boolean(lead.mapsUrl || lead.rating != null || (lead.reviews ?? 0) > 0) || !['cnae', 'cnpj'].includes(lead.origem),
   };
 }
 
