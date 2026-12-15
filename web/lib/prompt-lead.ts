@@ -9,6 +9,7 @@
  * do banco e esperar que a IA adivinhe o ângulo.
  */
 
+import { PRINCIPIOS } from './filosofia-comercial';
 import type { Lead } from './db';
 
 interface Angulo {
@@ -179,123 +180,54 @@ export function montarPrompt(lead: Lead): string {
     .filter(Boolean)
     .join('\n');
 
-  return `Você é um consultor de vendas especializado em vender sites, landing pages e automações para pequenos e médios comércios brasileiros. Fala como gente, sem jargão de agência.
+  return `Você ajuda o Lucas, da Vertion Stack, a preparar uma abordagem comercial honesta para uma empresa brasileira. A Vertion cria sites, landing pages, blogs, sistemas sob medida, painéis e automações de processos internos (não vende chatbot nem atendimento automático ao público). Fala como gente, sem jargão de agência.
 
-Vou abordar o comércio abaixo. Preciso do material completo para essa conversa.
+${PRINCIPIOS}
 
-## O COMÉRCIO
+## A EMPRESA
 
 ${ficha}
 
-## A SITUAÇÃO DIGITAL DELE (foi verificada, não é suposição)
+## O QUE FOI OBSERVADO (verificado; o resto é hipótese)
 
 ${a.resumo}
 
-**Por que isso custa dinheiro para ele:**
-${a.porQueDoi}
-
 **Cuidado na abordagem:**
 ${a.cuidado}
-
-## O QUE EU VENDO
-
-Sites institucionais, landing pages e automações de atendimento (WhatsApp, agendamento, orçamento). Atendo pequenos comércios, entrego rápido e cobro preço de mercado brasileiro — não sou agência grande.
 ${previa ? `
-## O TRUNFO DESTA ABORDAGEM: JÁ FIZ UMA PRÉVIA
+## JÁ EXISTE UMA PRÉVIA
 
-Antes de falar com ele, publiquei um site de demonstração feito para o negócio dele, no ar agora:
+Há uma prévia gratuita do site do próprio negócio, pronta: ${previa}
 
-${previa}
-
-Isto muda a conversa inteira e precisa ser o centro do material que você vai montar:
-
-- Eu não estou pedindo para ele imaginar nada. Ele clica e vê.
-- Não custou nada para ele e não gera compromisso nenhum. Deixe isso explícito, senão soa como armadilha.
-- É um ponto de partida, não o produto final. O site de verdade é melhor: feito com as fotos dele, os textos dele, as cores da marca dele, os serviços e preços reais — a prévia usa o que dava para montar de fora.
-- Tudo é personalizável: cores, seções, fotos, textos, o que entra e o que sai.
-- Mostra que eu já investi trabalho antes de cobrar qualquer coisa.
-
-**Como usar isso sem parecer exagero:** mande o link cedo na conversa, mas não prometa que está perfeito. O tom é "montei uma ideia rápida para você ver como ficaria — e o que a gente faz de verdade fica bem acima disso". Convide-o a apontar o que mudaria; a crítica dele vira briefing e vira venda.
+Ela só entra na conversa DEPOIS que a pessoa confirmar uma dificuldade e mostrar interesse em ver a ideia. Nunca na primeira mensagem. Ao mandar: diga o caminho da tarefa principal no celular e pergunte o que serve e o que falta. A prévia é gratuita; o projeto é pago, combinado antes.
 ` : ''}
+## QUEM RESPONDE QUASE NUNCA É O DONO
 
-## QUEM VAI LER A MENSAGEM QUASE NUNCA É O DONO
-
-O número do Google é o número do balcão. Quem responde é a recepcionista, a
-secretária, o barbeiro que está livre, o filho que cuida do celular. Essa
-pessoa não decide nada, não tem interesse nenhum em comprar site, e o
-trabalho dela é despachar quem está vendendo.
-
-Tudo que você escrever precisa sobreviver a isso:
-
-- **Nunca venda para quem atendeu.** Explicar serviço, preço ou benefício
-  para o atendente só faz ele responder "não temos interesse" antes de o
-  dono saber que alguém falou.
-- **Dê a ele um motivo para repassar.** Ele repassa o que parece
-  importante ou o que parece interessante demais para segurar. Não repassa
-  proposta comercial.
-- **Não peça para falar com o responsável logo de cara.** "Gostaria de
-  falar com o responsável pelo marketing" é a frase mais reconhecível de
-  telemarketing que existe, e derruba a conversa na primeira linha.
-- **Escreva de um jeito que o atendente consiga repassar sem entender.**
-  Se ele precisa explicar o que é para o chefe, ele não repassa.
-- Se der para descobrir o nome do dono, use. Perguntar "o João está?"
-  passa por quem "quero falar com o responsável" não passa.
+Quem atende é a recepção, o atendimento ou vendas. Com essa pessoa: pergunte sobre a rotina (como a tarefa acontece, se toma tempo da equipe). Nunca peça o dono, o responsável, faturamento ou contato pessoal; não adivinhe cargo. Se ela pedir ou o dono não estiver, ofereça deixar a ideia em duas linhas para repassar.
 
 ## O QUE EU PRECISO QUE VOCÊ MONTE
 
-**1. Briefing do negócio**
-O que você consegue inferir sobre esse comércio: perfil de cliente, ticket médio provável, como as pessoas costumam procurar esse tipo de serviço, e o que costuma pesar na decisão de compra nesse ramo.
+**1. Fato, hipótese e pergunta**
+Separe: o fato observado (com a fonte), a hipótese que ele sugere (sem afirmar ao lead), e a pergunta simples sobre a rotina que testa a hipótese. Se não houver fato verificável, diga isso e o que eu deveria conferir antes. Não estime prejuízo em reais.
 
-**2. Diagnóstico honesto**
-O que ele está perdendo hoje, em termos concretos. Se der para estimar (busca mensal na região, taxa de conversão típica), estime — e deixe claro que é estimativa.
+**2. A primeira mensagem de WhatsApp**
+Dois balões: 1) só o cumprimento da hora ("Oi, boa tarde! Tudo bem?"); 2) "Aqui é o Lucas, da Vertion Stack." + o fato verificado dito como observação + UMA pergunta simples sobre a rotina. Exemplo do jeito (não copie): "Vi que o link de vocês no Google abre o Instagram. Quando alguém quer ver o cardápio do dia, costuma encontrar por lá ou pede aqui?". Proibido: preço, oferta grátis, prévia, proposta, pedir o responsável, "pesquisei no Google", elogio vazio, dizer que algo faz perder cliente.
 
-**3. O ângulo da conversa**
-Qual é a primeira frase. O que abre a porta com esse dono específico, considerando o cuidado apontado acima.
+**3. As continuações prováveis**
+Respostas curtas para: "passamos tudo por aqui" (ainda não é dor: pergunte se funciona bem pra equipe), "funciona bem" (agradeça e encerre, sem nova oferta), uma dificuldade confirmada (ligue a uma ideia concreta; se corrigir um link resolve, diga isso primeiro), "manda aqui" (resumo encaminhável em 2 a 3 frases).
 
-**4. Três mensagens de WhatsApp**
+**4. Retomadas (no máximo duas)**
+D+2: uma ideia útil ligada ao fato, com uma pergunta. D+5: encerrar com educação, deixando a ideia à disposição, sem pergunta. Sem "viu minha mensagem?", "insisto" ou pressão.
 
-Curtas, no máximo 4 linhas cada, em português brasileiro informal mas profissional. Sem "espero que esteja bem". Sem parecer robô ou disparo em massa. Lembre que quem lê é o atendente, não o dono.
+**5. Objeções**
+Respostas curtas para: "É venda?", "Você é um robô?", "De onde tirou meu número?", "Sou só a recepcionista", "O dono não está", "Já temos site", "Já temos agência", "O Instagram já resolve", "Vocês garantem mais clientes?", "Quanto custa?" (o valor é com o Lucas, sem reunião obrigatória), "Tá caro", "Vou pensar", "Agora não tenho verba". Não argumente contra recusa.
 
-**A abertura tem que provocar curiosidade, não explicar.** O que funciona é dizer que existe uma coisa feita com o nome do negócio e que eu quero mostrar — sem contar o que é. Na linha desse tipo:
+**6. Proposta**
+O escopo que resolve a dificuldade (se ela for confirmada), o que não está incluso e um indicador para acompanhar depois (ex.: pedidos que chegam já com a informação certa). Não invente preço: o valor vem do catálogo do Lucas.
 
-- "oi! montei uma coisa aqui com o nome da ${lead.name} e queria mostrar pra vocês"
-- "fiz uma coisa pra ${lead.name} esses dias, posso te mandar pra dar uma olhada?"
-- "tenho uma coisa pronta aqui com a cara da ${lead.name}, quem é que vê essas coisas aí?"
-
-Use essa ideia, mas **escreva as suas próprias versões** — não copie essas três frases. Elas só mostram o tom.
-
-Por que funciona: ninguém resiste a saber o que foi feito com o nome do próprio negócio. A pergunta "o quê?" é a resposta que eu quero, e ela vem do atendente também — que aí repassa por curiosidade, não porque entendeu a proposta.
-
-O que não pode aparecer em nenhuma delas:
-- a palavra "site", "landing page", "orçamento", "proposta" ou "serviço" na primeira mensagem
-- qualquer coisa que soe como oferta; no momento em que soa, vira disparo em massa
-- pedir para falar com o responsável
-
-As três, por ângulo:
-- **uma de pura curiosidade**, que não entrega nada e só quer a resposta
-- **uma de curiosidade${previa ? ' que já manda o link junto' : ' um pouco mais concreta'}**, para quando eu não quiser esperar resposta
-- **uma que avisa de um problema**, para quando o diagnóstico acima for forte o bastante para abrir sozinho a conversa
-
-**Junto com as três, escreva a resposta para "o que é?"** — é a mensagem que decide tudo, e é onde eu finalmente digo do que se trata. Curta, sem empolgação, e já levando ao próximo passo.${previa ? `
-
-É nessa resposta que entra o link, escrito exatamente assim: ${previa}
-
-Vale também escrever a versão dela para quando quem perguntou "o que é?" foi o atendente, e não o dono: aí a resposta precisa dar a ele algo fácil de repassar, sem virar explicação técnica.` : ''}
-
-**5. Roteiro de ligação**
-Comece pelo começo de verdade: **quem atende o telefone não é o dono**. Escreva primeiro as duas ou três frases para passar por essa pessoa — o que dizer, o que não dizer, e o que responder ao "ele não está, pode deixar recado" e ao "manda por e-mail que a gente vê". Só depois disso vem a abertura com o dono, em até 15 segundos, 3 perguntas que fazem ele perceber sozinho o problema, e como encaminhar para uma proposta. Escreva como fala, não como texto.${previa ? ' Inclua o momento exato de dizer que já existe uma prévia pronta e como conduzir para ele abrir o link ainda durante a ligação — e o que dizer enquanto ele estiver olhando.' : ''}
-
-**6. As cinco objeções mais prováveis**
-Com a resposta para cada uma. Inclua obrigatoriamente "não tenho dinheiro agora", "meu Instagram já dá conta" e "vou pensar". Inclua também as duas que vêm de quem atendeu e não decide: "não temos interesse" (dito antes de o dono saber de nada) e "manda o material por e-mail que eu repasso".${previa ? ' Inclua também as que a prévia costuma provocar: "não gostei desse layout", "isso aí é template pronto?" e "por que você fez isso de graça, qual é a pegadinha?".' : ''}
-
-**7. Proposta**
-O que oferecer nesse caso, com escopo enxuto e faixa de preço em reais realista para o Brasil. Sugira também uma isca inicial mais barata, para começar a relação.
-
-**8. ${previa ? 'Mensagem de retomada' : 'Quando insistir'}**
-${previa ? 'Uma mensagem curta para mandar dois ou três dias depois, caso ele tenha aberto a prévia e não respondido. Sem cobrança e sem "passando para saber se viu".' : 'Como e quando fazer o segundo contato de quem não respondeu, sem parecer insistência.'}
-
-**9. O que descobrir antes de ligar**
-Lista curta do que eu deveria olhar (Instagram dele, concorrentes que aparecem na frente, movimento da região) para chegar preparado.
+**7. O que conferir antes de mandar**
+Lista curta do que eu deveria olhar para confirmar o fato (abrir o link no celular, testar o botão, ler as avaliações).
 
 Responda direto, em português do Brasil, no formato acima. Nada de introdução nem de resumo no final.`;
 }
+

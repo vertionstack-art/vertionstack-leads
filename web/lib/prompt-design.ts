@@ -61,11 +61,19 @@ Então:
 - **Uma página só.** Nada de várias telas, navegação entre páginas ou área logada.
 - **Nada precisa funcionar de verdade.** Formulário, agendamento e carrinho são para a próxima etapa. Aqui eles só precisam existir visualmente, no lugar certo.
 - **Não se preocupe com SEO, performance ou acessibilidade avançada** — isso entra quando o site for publicado para valer. Contraste legível e texto em tamanho confortável, sim; auditoria completa, não.
-- **Capriche no visual acima de tudo.** É o único critério que decide se essa venda acontece.
+- **Uma tarefa completa no celular** é o centro da prévia (reformulação comercial 15/12): a dificuldade que o cliente confirmou, resolvida de ponta a ponta (ex.: escolher a especialidade → ver a unidade → pedir o agendamento). O visual serve a essa tarefa.
+- **Exemplos ilustrativos identificados:** o que for exemplo (serviço, texto) aparece como exemplo, e o rodapé diz que é uma prévia com conteúdo ilustrativo.
 
 ## O NEGÓCIO
 
 ${dados}
+
+## A IDEIA QUE ESTA PRÉVIA MOSTRA (preencha antes de colar, com o que o cliente confirmou)
+
+- **Fato observado:** [o que foi visto, com a fonte]
+- **Objetivo:** [pedidos, consultas, visitas, margem ou menos retrabalho — um só]
+- **Ação principal:** [o único botão que importa nesta página]
+- **O que preservar:** [ferramenta ou sistema que o cliente já usa e deve continuar]
 
 ## O QUE PRECISA APARECER
 
@@ -105,13 +113,13 @@ Trabalhe com o mesmo cuidado das disciplinas de design de interface, design mobi
 
 Não tenho as fotos nem os textos oficiais. Use imagens de banco gratuitas coerentes com o ramo e escreva os textos você mesmo, a partir dos dados acima.
 
-**Não invente informação sobre o negócio.** Nada de preço, horário, tempo de mercado, número de clientes ou depoimento que eu não tenha passado. Se precisar de um dado que não está aqui, use um texto neutro que funcione sem ele — nunca um número inventado. O dono vai ler isso e vai saber na hora o que é falso, e aí a conversa acabou.
+**Não invente informação sobre o negócio.** Nada de preço, horário, tempo de mercado, número de clientes, profissionais, avaliações, selos, "garantia", "equipe qualificada" ou depoimento que eu não tenha passado. Se precisar de um dado que não está aqui, use um texto neutro que funcione sem ele — nunca um número inventado. O dono vai ler isso e vai saber na hora o que é falso, e aí a conversa acabou.
 
 ${lead.rating ? 'A reputação no Google acima é real e é dele: pode mostrar as estrelas na página. É a única prova social verdadeira que temos.\n\n' : ''}## O QUE ME ENTREGAR
 
 1. As três linhas sobre a direção visual.
 2. A página.
-3. Uma frase dizendo qual é o elemento que você acha que mais vai impressionar o dono — é por ele que eu vou começar a conversa.
+3. Uma frase descrevendo o caminho da tarefa principal no celular (o que tocar, em que ordem) — é assim que eu vou apresentar a prévia.
 
 Quem está vendendo este site é a ${nomeEmpresa}. Depois que o dono aprovar, esta página vira o site definitivo, com o material real dele.`;
 }

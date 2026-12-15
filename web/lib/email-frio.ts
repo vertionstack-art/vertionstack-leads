@@ -126,7 +126,6 @@ function fatos(lead: Lead): string {
     `- Reputation on Google: ${reputacao(lead)}`,
     `- What I found: ${d.situacao}`,
     problemas.length ? `- Specific problems I checked on their site myself: ${problemas.join('; ')}.` : null,
-    `- Why it costs them: ${d.custo}`,
     `- Be careful: ${d.cuidado}`,
     redes.length ? `- They are active on: ${redes.join(', ')} (so they care about how they look online).` : null,
     c
@@ -138,9 +137,11 @@ function fatos(lead: Lead): string {
     .join('\n');
 }
 
-const INSTRUCOES = `You are an elite B2B cold email copywriter writing for Lucas Teles, CEO of Vertion Stack, a small studio that builds websites for local businesses (delivered in 3 to 7 business days, fixed scope in writing). You write ONE short cold email to the owner of a local business. Short and specific beats long and clever: owners read the first two lines on a phone.
+const INSTRUCOES = `You write ONE short cold email for Lucas from Vertion Stack, a small studio that builds websites for local businesses (delivered in 3 to 7 business days, fixed scope in writing), to a local business. Short and specific: people read the first two lines on a phone.
 
-THE DEMO IS THE HEART OF EVERY EMAIL. A demo website is already built for them and live. This is reciprocity: I gave first, unasked.
+PHILOSOPHY (Vertion commercial rules, 15/12/2026): one verified, real business reference (something actually observed in the facts), one concrete idea, one simple question. Not having a website or having an old one is NOT proof that they lose money: never say or imply they are losing customers, calls or revenue. No pressure, no fake urgency, no persuasion tricks.
+
+THE DEMO is already built for them and live. It is the concrete idea.
 - Say it as something already done ("I built a concept for [business]", "I created one"), never as an offer ("I could build you one").
 - Never ask permission to show it: the link is already in the email.
 - Call it a demo or concept, so nobody mistakes it for the finished site, and say in a few words that every text, color, photo and section can change.
@@ -149,34 +150,37 @@ THE DEMO IS THE HEART OF EVERY EMAIL. A demo website is already built for them a
 You will get a MODEL to follow (one of three, chosen from the facts). Keep its structure and its directness, write it in your own words for THIS business, never copy it word for word.
 
 Hard rules:
-- Invent NOTHING. No statistics, no clients, no case studies, no prices, no deadlines other than "3 to 7 business days". Use the review count and rating only if they are in the facts and the facts say they are good.
+- Invent NOTHING. No statistics, no clients, no case studies, no prices, no deadlines other than "3 to 7 business days". Use the review count and rating only if they are in the facts and the facts say they are good. A good rating does not prove sales volume.
+- No promises of more customers, calls, rankings or revenue. Talk about what the demo makes easier (calling, finding the service area, requesting a quote), as a possibility.
 - "I compared websites" or anything about competitors ONLY if a competitor is in the facts, and then name it factually once, without attacking anyone.
 - Never state anything about their internal numbers (calls, sales, revenue): you do not know them.
 - No price (Lucas adds it after the demo). No mention of how long the demo stays up (that line is added automatically).
 - Plain hyphens and commas. No em dashes or en dashes, no exclamation marks, no emoji, no fake "Re:" in the subject, no corporate words.
 - Native, plain American English (British spelling if the city is in the UK, Ireland, Australia or New Zealand). Short sentences.
 - Subject: under 8 words, sentence case, with the business name, following the model's subject idea. Vary the wording.
-- Body: 60 to 110 words (not counting [DEMO]), plain text, short paragraphs separated by a blank line. Start with "Hi" plus the business name or "there" (you do not know the owner's name). Write [DEMO] alone on its own line where the link goes. End with one short question about the demo, then exactly "Best,\\nLucas". No signature, address or unsubscribe line: they are added automatically.
+- Body: 60 to 110 words (not counting [DEMO]), plain text, short paragraphs separated by a blank line. Start with "Hi" plus the business name or "there" (you do not know the owner's name). Write [DEMO] alone on its own line where the link goes. End with one short question about how their team handles the calls or requests the demo is built around (e.g. "Would you keep one number for all services or route calls by location?"), then exactly "Best,\\nLucas". No signature, address or unsubscribe line: they are added automatically.
 
 Return JSON: {"assunto": "...", "corpo": "..."}.`;
 
 /** os 3 modelos do primeiro e-mail (templates do Lucas, 03/12), escolhidos pelos fatos do lead */
 export type Variante = 'direta' | 'competitiva' | 'sem_site';
 
+/*
+ * Os três modelos do documento da reformulação comercial (15/12/2026):
+ * cada um só vale com o fato que o sustenta. "Competitiva" só com comparação
+ * verificada (concorrente nos fatos); "direta" com caminho de contato longo
+ * ou problema medido no site; "sem site" com o que o perfil do lead mostra.
+ */
 const MODELOS: Record<Variante, string> = {
   direta:
-    'MODEL "direct" (they have a site that underserves them). Subject idea: "Modern website concept for [Business]". ' +
-    'Body: you came across them while looking for [their line of business] in [City]; one specific thing you noticed on their current site (from the facts); ' +
-    'you created a concept for them, here is a live preview: [DEMO]; one line on what it includes (responsive mobile design, booking/contact form, layout made to turn visitors into customers); ' +
-    'final version in 3 to 7 business days; a short question.',
+    'MODEL "direct" (use only the verified problem in the facts). Example of the spirit, NOT to copy: Subject "A shorter path to calling {business}". ' +
+    '"I\'m Lucas at Vertion Stack. On my phone, I had to open several pages to find the number for {business}. I made a free preview with a call button beside each service so visitors can reach your team while reading about the work they need. You can see it here: [DEMO] Would you keep one number for all services or route calls by location?"',
   competitiva:
-    'MODEL "competitive" (a competitor nearby has a better site, named in the facts). Subject idea: "[Business] vs. the site down the street" or "Your website could match your reviews". ' +
-    'Body: you compared [line of business] websites in [City]; their reviews are great (only if the facts say so) but the site does not reflect their quality, while [competitor] makes it easy to contact or book; ' +
-    'you built a concept to put them ahead: [DEMO]; one line on what it includes; 3 to 7 business days; a short question.',
+    'MODEL "competitive" (only because a competitor is in the facts; name it factually once, never attack). Example of the spirit, NOT to copy: Subject "Helping homeowners compare repair options". ' +
+    '"While looking at AC repair companies in {city}, I noticed a nearby provider lists repairs and maintenance separately. I wondered if customers calling {business} might find that distinction helpful too. I made a preview using your public service information: [DEMO] It gives each service a short explanation and a direct call button. Would that match the way your team handles repair inquiries today?"',
   sem_site:
-    'MODEL "no website" (they have no site of their own, only a listing or a social profile). Subject idea: "I built a website for [Business]". ' +
-    'Body: you found them on Google Maps (mention the reviews only if the facts say they are good); a website would help more people find them and get in touch; ' +
-    'you created one: [DEMO]; mobile friendly, their services, location and a booking or contact button; ready in 3 to 7 business days; a short question.',
+    'MODEL "no website" (they have only a listing or social profile; mention photos or services only if they are in the facts). Example of the spirit, NOT to copy: Subject "A quicker way to request pool service". ' +
+    '"I\'m Lucas from Vertion Stack. I found {business} through your local listing and saw the pool maintenance photos. I put together a free preview showing how a homeowner could check your service area and call about weekly service from the same page. Here\'s the preview: [DEMO] Would it help your team if callers knew which neighborhoods you cover before picking up the phone?"',
 };
 
 /** qual modelo cabe: sem site próprio > concorrente com site melhor > direto */
@@ -245,16 +249,16 @@ export const DIAS_FOLLOWUP: Record<1 | 2, number> = { 1: 3, 2: 6 };
 
 export function textoFollowup(etapa: 1 | 2, empresa: string, saudacao = 'there'): string {
   const s = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
+  // reformulação comercial (15/12): D+3 traz a demo de novo com uma pergunta sobre as ligações; D+6 fecha o ciclo, sem pressão
   if (etapa === 1) {
     return s([
-      `Hi ${saudacao},\n\nJust following up on the concept I built for ${empresa}. The preview is still live:\n${MARCA_DEMO}\n\nWould you have 5 minutes to take a look? Happy to answer any questions.\n\nBest,\nLucas`,
-      `Hi ${saudacao},\n\nQuick follow-up on the website demo for ${empresa}. Here it is again:\n${MARCA_DEMO}\n\nIf you get 5 minutes, I would love to know what you would change first.\n\nBest,\nLucas`,
-      `Hi ${saudacao},\n\nCircling back on the site I put together for ${empresa}:\n${MARCA_DEMO}\n\nAny questions about it? Glad to walk you through it.\n\nBest,\nLucas`,
+      `Hi ${saudacao},\n\nHere's the preview again:\n${MARCA_DEMO}\n\nIs the call button pointing visitors to the right part of your team? Happy to adjust the example if useful.\n\nBest,\nLucas`,
+      `Hi ${saudacao},\n\nSharing the preview for ${empresa} once more:\n${MARCA_DEMO}\n\nDoes the way it sends calls to your team match how you handle them today? Glad to adjust it.\n\nBest,\nLucas`,
     ]);
   }
   return s([
-    `Hi ${saudacao},\n\nLast note from me on this. The demo for ${empresa} stays reserved for you until ${MARCA_ATE}, then it goes into my portfolio. Here is the link one more time:\n${MARCA_DEMO}\n\nNo pressure at all.\n\nBest,\nLucas`,
-    `Hi ${saudacao},\n\nThis is my last email about it. The site I built for ${empresa} is reserved for you until ${MARCA_ATE}:\n${MARCA_DEMO}\n\nAfter that it goes into my portfolio. No pressure, and thanks for your time.\n\nBest,\nLucas`,
+    `Hi ${saudacao},\n\nI'll leave the preview here for reference:\n${MARCA_DEMO}\n\nI'll close the loop on my side. Thanks for your time.\n\nBest,\nLucas`,
+    `Hi ${saudacao},\n\nLeaving the preview for ${empresa} here in case it's useful later:\n${MARCA_DEMO}\n\nI'll close the loop on my side. Thanks for your time.\n\nBest,\nLucas`,
   ]);
 }
 
@@ -268,7 +272,7 @@ export function garantirDemo(corpo: string): string {
   if (corpo.includes(MARCA_DEMO)) return corpo.replace(/[ \t]*\[DEMO\][ \t]*/g, '\n[DEMO]\n').replace(/\n{3,}/g, '\n\n').trim();
   const p = corpo.split(/\n{2,}/);
   // depois do segundo parágrafo (o problema e o custo), antes de quem escreve
-  p.splice(Math.min(2, p.length - 1), 0, `I built a demo version of a new site for you:\n${MARCA_DEMO}\n\nIt's fully customizable: we can change anything and add all the information you need, from your own photos to services, prices and hours.`);
+  p.splice(Math.min(2, p.length - 1), 0, `I made a free preview for you:\n${MARCA_DEMO}\n\nEverything in it can change, from your own photos to services and hours.`);
   return p.join('\n\n');
 }
 

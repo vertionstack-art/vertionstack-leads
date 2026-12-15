@@ -12,6 +12,8 @@
  * pessoa abordada é um linkedin_contatos (migração 0042).
  */
 
+import { PRINCIPIOS } from './filosofia-comercial';
+import { memoriaDoLead, memoriaEmTexto } from './memoria-comercial';
 import { db } from './sql';
 import { daLinha, atualizarLead, type Lead } from './db';
 import { perguntarJson, cabecaLigada } from './cabeca';
@@ -282,18 +284,17 @@ export async function andar(conta: string, id: number, passo: Passo, o: { texto?
 
 const QUE_FAZER: Record<Escrita, string> = {
   convite:
-    `NOTA DO CONVITE de conexão do LinkedIn, para um dono/sócio de empresa que não conhece a Vertion. No máximo ${TAMANHO_CONVITE} caracteres. ` +
-    'Cumprimente pelo primeiro nome, diga em meia frase quem você é, cite a empresa dele e o ramo (fato da ficha), e diga por que quer se conectar ' +
-    '(acompanha empresas do ramo dele, trabalha com presença digital de empresas assim). NÃO venda, NÃO ofereça site, NÃO fale de preço, NÃO mande link, NÃO faça pergunta difícil. ' +
-    'Termine de forma leve ("Vamos nos conectar?", "Seria bom ter você na minha rede").',
+    `NOTA DO CONVITE de conexão do LinkedIn, para alguém que não conhece a Vertion. No máximo ${TAMANHO_CONVITE} caracteres. ` +
+    'Cumprimente pelo primeiro nome, diga quem você é em meia frase, cite UM fato verdadeiro da empresa (dos FATOS) e o assunto que quer trocar, ligado à rotina dele. ' +
+    'Exemplo do jeito (não copie): "Oi, Marina! Sou o Lucas, da Vertion Stack. Vi o portfólio da construtora e queria trocar uma ideia sobre como os clientes escolhem projetos de referência." ' +
+    'NÃO venda, NÃO ofereça site, NÃO fale de preço, NÃO mande link, NÃO diga que "acompanha empresas do ramo" nem que "pesquisou".',
   mensagem:
-    'PRIMEIRA MENSAGEM depois que a pessoa aceitou o convite. Agradeça a conexão em poucas palavras, traga UMA observação verdadeira sobre a presença digital da empresa ' +
-    '(use só o que está nos fatos: sem site, site fora do ar, só rede social, site fraco; se não houver fato, pergunte como os clientes chegam hoje) ' +
-    'e termine pedindo licença para compartilhar uma ideia ("Posso te mostrar uma ideia rápida?"). Sem preço, sem link, sem textão: 2 a 4 frases.',
+    'PRIMEIRA MENSAGEM depois que a pessoa aceitou o convite. Agradeça em poucas palavras e faça UMA pergunta simples sobre a rotina, ligada ao fato observado. ' +
+    'Exemplo do jeito (não copie): "Quando alguém pede uma obra parecida com outra que vocês já entregaram, costuma chegar com a referência ou a equipe precisa separar fotos?" ' +
+    'Não peça licença para mostrar ideia, não ofereça nada, sem preço, sem link: 1 a 3 frases.',
   followup:
-    'FOLLOW-UP de LinkedIn para quem aceitou a conexão mas não respondeu a mensagem. Retome em meia frase, sem cobrança e sem pressão ' +
-    '(nada de "não sei se viu", "insisto", "só passando"), traga um ponto útil sobre o ramo dele e termine com uma pergunta simples. 1 a 3 frases. ' +
-    'Se for o último follow-up, diga com gentileza que não vai mais insistir e deixe a porta aberta.',
+    'RETOMADA de LinkedIn (no máximo duas, a primeira 4 dias depois) para quem aceitou e não respondeu. Traga UMA ideia útil ligada ao fato, com uma pergunta simples; ' +
+    'nada de "não sei se viu", "insisto", "só passando". 1 a 3 frases. Se for a última, encerre com educação, sem pergunta, deixando a ideia à disposição.',
 };
 
 const ESQUEMA = {
@@ -302,28 +303,21 @@ const ESQUEMA = {
   required: ['mensagem'],
 };
 
-/** quando a IA falha, um texto de modelo (variado) para não travar o trabalho */
+/**
+ * Quando a IA falha: um rascunho com [colchetes] para o Lucas completar com
+ * o fato real (reformulação 15/12: nada de "acompanho empresas do ramo" ou
+ * "tive uma ideia" genérico). Ele cola no LinkedIn só depois de preencher.
+ */
 function modelo(tipo: Escrita, v: { nome: string; empresa: string; ramo: string; eu: string; minha: string; ultimo: boolean }): string {
-  const s = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
   if (tipo === 'convite') {
-    return s([
-      `Olá, ${v.nome}! Sou ${v.eu}, da ${v.minha}. Acompanho empresas de ${v.ramo} e conheci a ${v.empresa}. Vamos nos conectar?`,
-      `${v.nome}, tudo bem? Trabalho com presença digital de empresas de ${v.ramo} e vi a ${v.empresa}. Seria bom ter você na minha rede.`,
-      `Oi, ${v.nome}! Aqui é ${v.eu}, da ${v.minha}. Pesquisando empresas de ${v.ramo} cheguei na ${v.empresa}. Posso te adicionar?`,
-    ]).slice(0, TAMANHO_CONVITE);
+    return `Oi, ${v.nome}! Sou ${v.eu}, da ${v.minha}. Vi [o fato verdadeiro sobre a ${v.empresa}] e queria trocar uma ideia sobre [o assunto da rotina].`.slice(0, TAMANHO_CONVITE);
   }
   if (tipo === 'mensagem') {
-    return s([
-      `Obrigado pela conexão, ${v.nome}! Dei uma olhada em como a ${v.empresa} aparece na internet e tive uma ideia. Posso te mostrar rapidinho?`,
-      `${v.nome}, valeu por aceitar! Hoje os clientes da ${v.empresa} chegam mais por indicação ou pela internet? Tenho uma ideia sobre isso.`,
-    ]);
+    return `Obrigado pela conexão, ${v.nome}! [Uma pergunta simples sobre a rotina da ${v.empresa}, ligada ao fato]?`;
   }
   return v.ultimo
-    ? `${v.nome}, não vou mais insistir por aqui. Se um dia fizer sentido melhorar a presença online da ${v.empresa}, é só me chamar. Sucesso!`
-    : s([
-        `${v.nome}, retomando rapidinho: quem procura ${v.ramo} costuma pesquisar antes de chamar. Quer ver como a ${v.empresa} poderia aparecer?`,
-        `Oi, ${v.nome}! Ficou uma ideia guardada aqui para a ${v.empresa}. Posso te mandar?`,
-      ]);
+    ? `${v.nome}, vou encerrar por aqui. Se um dia quiserem [a ideia], fica à disposição. Bom trabalho pra equipe da ${v.empresa}!`
+    : `Oi, ${v.nome}! Pensei numa forma de [facilitar a tarefa observada]. Hoje vocês já têm algo assim?`;
 }
 
 export async function escrever(conta: string, id: number, tipo: Escrita): Promise<{ texto: string; daIa: boolean; aviso: string | null }> {
@@ -356,13 +350,19 @@ export async function escrever(conta: string, id: number, tipo: Escrita): Promis
     lead.siteStatus && lead.siteStatus !== 'ok' && lead.website ? `O site cadastrado tem problema: ${lead.siteDetalhe || lead.siteStatus}.` : null,
     lead.siteNota != null && lead.siteNota < 6 ? `O site existe, mas é fraco (nota ${lead.siteNota} de 10).` : null,
     lead.instagram ? 'Tem Instagram.' : null,
+    'Lembre: não ter site NÃO prova perda de cliente; use o fato para uma pergunta, nunca para acusar.',
   ].filter(Boolean);
+  // o que as outras IAs já entenderam deste lead (memória comercial)
+  const memoria = memoriaEmTexto(await memoriaDoLead(conta, lead.id));
+  if (memoria) fatos.push(memoria);
 
   const v = { nome, empresa, ramo, eu, minha, ultimo };
   if (!cabecaLigada()) return { texto: modelo(tipo, v), daIa: false, aviso: 'A IA está desligada: saiu um texto de modelo. Ajuste antes de colar.' };
   try {
     const instrucoes =
-      `Você escreve mensagens de LinkedIn para ${eu}, da ${minha} (sites, landing pages e automações para empresas). ` +
+      `${PRINCIPIOS}
+
+Você escreve mensagens de LinkedIn para ${eu}, da ${minha} (sites, landing pages, sistemas e automações de processos para empresas). Quem cola e envia é o ${eu}, à mão. ` +
       'Português do Brasil, tom profissional e humano, frases curtas, como gente escreve no LinkedIn. ' +
       'Nunca invente fato, número, cliente, resultado ou elogio: use só os FATOS. Proibido: travessão, CAIXA ALTA, mais de 1 emoji, promessa de resultado, preço, link. ' +
       `TAREFA: ${QUE_FAZER[tipo]}${ultimo ? ' ESTE É O ÚLTIMO FOLLOW-UP.' : ''}`;

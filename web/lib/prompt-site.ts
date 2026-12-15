@@ -173,6 +173,13 @@ E em qualquer caso:
 - SEO: title, description, Open Graph e dados estruturados de negócio local, com endereço e horário.
 - Acessível: contraste adequado, textos alternativos nas imagens, navegação por teclado.
 
+## ANTES DE ENTREGAR (reformulação comercial 15/12)
+
+- Preserve a prévia aprovada: o que o cliente viu é o que ele comprou.
+- Confira contatos, botões, links por unidade e telas pequenas, um por um.
+- Confirme que um pedido real chega ao destino certo (WhatsApp, e-mail, sistema) com um teste que o cliente autorizou. Sem teste autorizado, me diga o que ficou sem testar.
+- Nada de depoimento, avaliação, selo ou número que o cliente não tenha mandado.
+
 ## STACK E PUBLICAÇÃO
 
 - **Next.js** com TypeScript e Tailwind.

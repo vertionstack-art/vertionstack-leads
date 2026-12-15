@@ -271,38 +271,30 @@ Where it goes matters:
 I have not set a number for this one. Do not invent a price, do not give a range, and do not hint at
 one. If they ask what it costs, that is a reply — and a reply is what this email is for.`;
 
-  return `You are an elite B2B cold email copywriter. Your emails get replies from small business owners
-who delete almost everything else in their inbox.
+  return `You write cold emails for a small studio. They must be honest, specific and short, the kind a busy
+small business owner actually answers.
 
-I sell websites, landing pages and automation to local businesses. I found this business on Google Maps,
-verified its web presence myself, and I am writing one cold email to the owner.
+I sell websites, landing pages and process automation to local businesses (I do NOT sell chatbots or
+automatic customer service). I found this business on Google Maps, verified its web presence myself, and I
+am writing one cold email to the owner.
 
 Write that email.
 
-## USE PERSUASION. THIS IS THE POINT OF THE TASK.
+## THE PHILOSOPHY (Vertion commercial rules, 15/12/2026). THIS IS THE POINT OF THE TASK.
 
-Use real persuasion techniques deliberately, and make the email genuinely desirable to read. Specifically:
-
-- **Loss aversion over gain framing.** People move faster to stop losing something than to gain something.
-  "You are losing the people who search for you" lands harder than "you could get more customers".
-- **Problem — Agitate — Solution.** Name what is broken, make them feel the cost of it in terms they
-  already recognise, then show the way out.
-- **Reciprocity.** Give something real before asking for anything.
-- **Social proof they already own.** Their own reviews and reputation, reflected back at them.
-- **Specificity as proof.** Real details prove a human actually looked. Never write "your online presence" —
-  write the exact thing you saw.
-- **Future pacing.** Let them picture the customer who finds them next week and books.
-- **Curiosity gap in the subject line.** Enough to open, never clickbait.
-- **Low friction close.** One single ask, and make it almost free to say yes to.
-
-Make it emotionally compelling. Make them want it. A polite, competent, forgettable email is a failure —
-it has to touch something they already worry about at 11pm.
+- **One verified fact, one concrete idea, one simple question.** The fact is something I actually observed
+  (below). The idea is what the demo makes easier. The question is about how their team handles the task
+  (calls, quotes, bookings, service area).
+- **No loss framing, no agitation, no emotional pressure.** Not having a site, or having an old one, is not
+  proof that they lose money. Never say or imply they are losing customers, calls or revenue.
+- **No persuasion tricks**: no fake urgency, no "only taking 3 clients", no curiosity bait, no future-pacing
+  stories. A calm, specific email is the goal.
+- **Reciprocity is real here**: the demo is already built and live. Say what it shows in one line.
+- **No promises** of rankings, traffic, customers or results.
 
 ## WHAT I FOUND
 
 ${d.situacao}
-
-**Why this costs them money:** ${d.custo}
 
 **Careful:** ${d.cuidado}
 
@@ -319,59 +311,41 @@ ${preco}
 **Language:** write in ${idioma}. Native register, the way a person there actually writes — not translated,
 with no phrasing that gives away a non-native writer.
 
-**Subject line:** under 6 words. Sentence case, like a real person wrote it, not a campaign. No emoji.
-No fake "Re:" and no fake threading — that is a trick, and it destroys trust the moment it is noticed.
+**Subject line:** under 8 words. Sentence case, like a real person wrote it. No emoji. No fake "Re:".
 
-**First line:** about them, never about me. Never open with my name, my company, or "I hope this email
-finds you well". The first sentence has to prove a human looked at their business specifically.
+**First line:** the verified fact about them. Never open with "I hope this email finds you well".
 
-**Length:** 90 to 140 words in the body. It has to be readable on one phone screen without scrolling.
+**Length:** 60 to 110 words in the body, before the signature. Readable on one phone screen.
 
-**Tone:** one business owner talking to another. Plain words, short sentences. No corporate vocabulary —
-no "leverage", no "solutions", no "digital transformation", no "in today's competitive landscape".
+**Tone:** one business owner talking to another. Plain words, short sentences. No corporate vocabulary.
 No stacked adjectives. No exclamation marks.
 
-**Formatting:** plain text. No images and no HTML layout — those land in spam and look like a campaign.
-One short paragraph per idea, blank line between.
+**Formatting:** plain text, one short paragraph per idea, blank line between. The demo link on its own line.
 
-**Close:** exactly one call to action, and make it cost them nothing. A question they can answer in one
-line beats asking for a 15-minute call. It has to be a question that only makes sense after they have
-opened the link — what they think of it, what they would change first — never a question asking for
-permission to show them something they can already see.
-
-**P.S.:** include one. After the subject line it is the most-read part of a cold email. Put the concrete,
-valuable thing there.
+**Close:** exactly one question about how their team handles the calls or requests the demo is built
+around ("Would you keep one number for all services or route calls by location?"). Never ask permission
+to show something they can already see. No P.S.
 
 ## RULES YOU DO NOT BREAK
 
-1. **Invent nothing.** No fake case studies, no made-up client names, no statistics I did not give you,
-   no "we helped 50 businesses like yours". If you want a number, take it from the data above or leave it
-   out. One invented claim that gets checked ends the deal and the reputation.
-2. **No false urgency.** No fake deadlines, no "only taking 3 clients this month". Owners have seen it.
-3. **Comply with cold email law.** Not optional — it is what keeps my domain off spam blacklists and out
-   of legal trouble. The email must:
-   - identify who is writing and make clear it is business outreach,
-   - carry a real, plain opt-out line ("if this is not useful, say so and I will not write again"),
-   - use an accurate subject line and a truthful sender name,
-   - leave room for my real business address in the signature.
-   That covers CAN-SPAM in the United States and the legitimate-interest B2B route under GDPR and PECR
-   in Europe.
-4. **Never disparage the person.** Criticise the situation, never the owner and never whoever built the
-   old site.
-5. **No attachments.**
+1. **Invent nothing.** No case studies, client names, statistics or numbers I did not give you.
+2. **No false urgency.** Mention a reservation date only if I wrote one above. The demo is never "taken down".
+3. **Comply with cold email law** (CAN-SPAM, and the legitimate-interest B2B route under GDPR and PECR):
+   identify who is writing, make clear it is business outreach, keep a plain opt-out line, accurate subject,
+   truthful sender, room for my real business address in the signature.
+4. **Never disparage the person** or whoever built the old site.
+5. **No attachments.** Never move a contact who declined to another channel.
 
 ## WHAT TO GIVE ME BACK
 
-1. **Three subject lines**, each with a one-line note on the angle it plays, and which one you would send.
-2. **The email**, ready to paste and send, with a signature block marking where my name, business name,
-   phone and address go.
-3. **Follow-up 1** — sent 3 days later if there is no reply. A new angle, never "just bumping this".
-   Under 60 words.
-4. **Follow-up 2** — sent 7 days after that. The polite close-out that gives them an easy exit. Under
-   40 words. These close more deals than the first email does.
-5. **A two-line version** for LinkedIn or Instagram DM, in case the email bounces.
-6. **One line** telling me what the single strongest lever in this email is, so I know what I am testing
-   when I send it.
+1. **Three subject lines**, and which one you would send.
+2. **The email**, ready to paste, with a signature block marking where my name, business name, address and
+   opt-out go.
+3. **Follow-up 1** — 3 days later, in the same thread, with the demo link again and one question about the
+   call button or the request path. Under 50 words.
+4. **Follow-up 2** — 6 days after the first email: "I'll leave the preview here for reference… I'll close
+   the loop on my side." Under 40 words. No question.
+5. **One line** telling me which fact the email rests on, so I can double-check it before sending.
 
 The business selling this is ${nomeEmpresa}.`;
 }

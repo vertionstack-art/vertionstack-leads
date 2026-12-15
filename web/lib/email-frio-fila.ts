@@ -224,8 +224,14 @@ export async function mexerNoEmail(conta: string, id: string, c: MudancaEmail): 
 
   if (c.acao === 'aprovar') {
     // regra do Lucas: todo e-mail leva a demo
-    const [e] = await db()`select corpo, demo_url from emails_frios where conta_id = ${conta} and id = ${id}`;
+    const [e] = await db()`select corpo, assunto, demo_url, lead_id from emails_frios where conta_id = ${conta} and id = ${id}`;
     if (!demoValida(e?.demo_url)) return { ok: false, erro: 'Cole o link da demo antes de aprovar: todo e-mail leva a demo.', status: 400 };
+    // reformulação comercial (15/12): variável pendente não sai, e a demo de outro lead não serve
+    const pendente = `${e.assunto || ''}\n${e.corpo || ''}`.match(/\{[a-z_]+\}|\[(?!DEMO\]|ATE\])[^\]\n]{1,60}\]/i);
+    if (pendente) return { ok: false, erro: `Troque "${pendente[0]}" antes de aprovar: variável sem preencher não sai.`, status: 400 };
+    const [outro] = await db()`
+      select 1 as x from emails_frios where conta_id = ${conta} and demo_url = ${e.demo_url} and lead_id <> ${e.lead_id} limit 1`;
+    if (outro) return { ok: false, erro: 'Este link de demo já foi usado no e-mail de outra empresa. Cada e-mail leva a demo do próprio lead.', status: 400 };
     if (!String(e.corpo).includes(MARCA_DEMO) && !String(e.corpo).includes(String(e.demo_url))) {
       return { ok: false, erro: `Escreva ${MARCA_DEMO} no texto, no lugar onde o link da demo deve aparecer.`, status: 400 };
     }
