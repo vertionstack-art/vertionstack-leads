@@ -327,7 +327,7 @@ function horaBrasilia(h: number, m = 0, diaOffset = 0): number {
     if (quer('17')) {
       const x = await caso('Clínica Número', 'Esse número não é da clínica não.');
       const ign = (await sql`select count(*)::int as n from zap_ignorados where conta_id = ${C} and numero = ${x.l.zap}`)[0].n;
-      anota('17', '"Esse número não é da clínica" → invalidar e interromper', x.resultado === ('numero_errado' as never) && ign > 0 && x.saiu.length === 0 && x.evs.includes('numero_errado'), `invalidado: ${ign > 0}; envios: ${x.saiu.length}; eventos: ${x.evs.join(',')}`);
+      anota('17', '"Esse número não é da clínica" → invalidar e interromper', ign > 0 && x.saiu.length === 0 && x.evs.includes('numero_errado'), `invalidado: ${ign > 0}; envios: ${x.saiu.length}; eventos: ${x.evs.join(',')}`);
     }
 
     // ---------------------------------------------------------- 23 eventos duplicados

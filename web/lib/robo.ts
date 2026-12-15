@@ -564,6 +564,7 @@ async function guardarEntendimento(conta: string, leadId: string, d: Decisao, ch
 
 const FALA_SEM_CONFIRMACAO = 'Essa parte é com o Lucas. Você pode falar com ele por aqui mesmo.';
 const FALA_PROCESSO_FUNCIONA = 'Que bom que está funcionando bem. Obrigado por me explicar, bom trabalho por aí!';
+const FALA_RETORNO_ANOTADO = 'Combinado, deixo anotado pro Lucas. Obrigado!';
 
 async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | null): Promise<Resultado> {
   const leadId = ctx.lead.id;
@@ -666,7 +667,7 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
   if (!ok.ok) {
     if (d.acao === 'encerrar' && !d.mensagens.length) {
       // encerrar sem recusa pede um agradecimento curto (caso 4 do documento); a frase é do próprio documento
-      const fim = conferir([FALA_PROCESSO_FUNCIONA], ctx.primeiraIntervencao);
+      const fim = conferir([d.alteracoesCrm.data_combinada ? FALA_RETORNO_ANOTADO : FALA_PROCESSO_FUNCIONA], ctx.primeiraIntervencao);
       const enviados = fim.ok ? await mandarBaloes(conta, leadId, numero, fim.baloes, ctx.ultimoId) : [];
       await sql()`update robo_conversas set ligado = false, pausado_motivo = 'conversa encerrada' where conta_id = ${conta} and lead_id = ${leadId}`;
       await marcarRespondido(conta, leadId, ctx.ultimoClienteId, enviados.length > 0);

@@ -217,6 +217,7 @@ export function montarPedido(l: LeadParaIa, conversa: FalaParaIa[], entrega: str
         })
       : ['(nenhuma mensagem ainda)']),
     '</conversa>',
+    `Data de hoje: ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`,
     ...(entrega
       ? [
           `<entrega_do_lucas>${entrega.slice(0, 1500)}</entrega_do_lucas>`,
@@ -297,10 +298,16 @@ const VAZAMENTO = /^\s*[{[]|"acao"\s*:|\b(null|undefined|sil[êe]ncio)\b|<\/?[a-
 /** promessas que o documento proíbe (o "não dá pra garantir" passa) */
 const PROMESSA = /(garant(o|imos|ia de)|com certeza (vai|voc[êe] vai)|vai (aumentar|dobrar|triplicar)|primeir[oa] (lugar|p[áa]gina) do google|mais clientes garantid|retorno garantid)/i;
 
+/** valor em reais: o robô nunca fala de dinheiro, nem repetindo o que o contato disse (teste 10) */
+const VALOR = /R\$\s*\d|\d+[.,]\d{2}\s*(reais|real)\b/i;
+
+/** compromisso que só o Lucas assume: agendar, marcar, prometer retorno em data (teste 18) */
+const COMPROMISSO = /\b(agend(amos|ei|ado para|ada para)|marc(amos|ei|ado para|ada para)|fica (agendad|marcad)|te (chamo|ligo|procuro) (dia|no dia|na|no|em)|retorno (garantido|confirmado))\b/i;
+
 /** "pesquisei no Google" sem registro: o documento proíbe dizer */
 const PESQUISEI = /\bpesquisei\b/i;
 
-export type MotivoBarrado = 'vazio' | 'marcador' | 'nega_robo' | 'se_passa_pelo_lucas' | 'vazamento' | 'link' | 'promessa' | 'pesquisa' | 'perguntas' | 'sem_apresentacao' | 'longo';
+export type MotivoBarrado = 'vazio' | 'marcador' | 'nega_robo' | 'se_passa_pelo_lucas' | 'vazamento' | 'link' | 'promessa' | 'pesquisa' | 'perguntas' | 'sem_apresentacao' | 'longo' | 'valor' | 'compromisso';
 
 /**
  * A última barreira antes de enviar. Devolve os balões ou o motivo de não
@@ -324,6 +331,8 @@ export function conferirMensagens(
     if (SE_PASSA_PELO_LUCAS.test(t)) return { ok: false, motivo: 'se_passa_pelo_lucas' };
     if (PROMESSA.test(t) && !/n[ãa]o (d[áa] pra|d[áa] para|posso|consigo) garantir/i.test(t)) return { ok: false, motivo: 'promessa' };
     if (PESQUISEI.test(t)) return { ok: false, motivo: 'pesquisa' };
+    if (VALOR.test(t)) return { ok: false, motivo: 'valor' };
+    if (COMPROMISSO.test(t)) return { ok: false, motivo: 'compromisso' };
     const urls = t.match(/https?:\/\/[^\s)>\]]+/g) || [];
     if (urls.some((u) => !conhecidos.includes(u.replace(/[.,;!?)]+$/, '').replace(/\/$/, '')))) return { ok: false, motivo: 'link' };
     saida.push(t);
@@ -346,6 +355,8 @@ export const EXPLICA_BARRADO: Record<MotivoBarrado, string> = {
   perguntas: 'fazia mais de uma pergunta de uma vez',
   sem_apresentacao: 'era a primeira fala do robô e ele não se apresentou como assistente virtual',
   longo: 'era longa demais',
+  valor: 'falava de valor em reais (dinheiro é sempre com você)',
+  compromisso: 'assumia um compromisso (agendar, marcar, prometer retorno) que é seu',
 };
 
 /** compatibilidade: o código antigo chamava mensagensSeguras(m, links) → balões ou null */
