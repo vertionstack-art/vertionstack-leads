@@ -52,8 +52,32 @@ export interface Perdido {
   motivo: string | null;
 }
 
+/** reformulação comercial (15/12): um indicador do documento, com o denominador à vista */
+export interface Indicador {
+  chave: string;
+  rotulo: string;
+  explica: string;
+  quantos: number;
+  base: number;
+  /** quantos / base; null sem base ("sem dados") */
+  taxa: number | null;
+  principal?: boolean;
+}
+
+export interface Comercial {
+  indicadores: Indicador[];
+  /** recusas, contatos errados, transferências, falhas de transferência */
+  contagens: { chave: string; rotulo: string; quantos: number }[];
+  /** mediana, em minutos, entre o robô transferir e o Lucas responder */
+  tempoAteAssumir: number | null;
+  /** quem chamou primeiro (entrada espontânea), fora do funil de prospecção */
+  entrada: { leads: number; responderam: number; propostas: number; fecharam: number };
+}
+
 export interface Placar {
   dias: number | null;
+  /** indicadores da reformulação comercial 1.0 */
+  comercial: Comercial;
   desde: string | null;
   funil: Etapa[];
   /** em minutos, a mediana do tempo até a primeira resposta de verdade */
@@ -194,9 +218,20 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
   const tempos: number[] = [];
   let abordados = 0, responderam = 0, conversaram = 0, propostas = 0, fecharam = 0, automaticas = 0, comMarca = 0, followupsEnviados = 0;
 
+  // quem chamou primeiro (entrada espontânea) não entra no funil de prospecção (documento, seção 11)
+  const entrada = { leads: 0, responderam: 0, propostas: 0, fecharam: 0 };
+  const prospectados: string[] = [];
   for (const [id, lista] of porLead) {
     const lead = leadDe.get(id);
     if (!lead) continue; // lead apagado
+    if (String(lead.origem) === 'whatsapp' || lista[0]?.autor !== 'eu') {
+      entrada.leads++;
+      if (lista.some((m) => m.autor === 'cliente')) entrada.responderam++;
+      if (lead.proposta_primeira_em || lead.proposta) entrada.propostas++;
+      if (String(lead.status) === 'fechado') entrada.fecharam++;
+      continue;
+    }
+    prospectados.push(id);
     abordados++;
     const t0 = lista.find((m) => m.autor === 'eu')!.criado_em;
 
@@ -298,8 +333,53 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
   `;
 
   tempos.sort((a, b) => a - b);
+
+  // ---------------------------------------- indicadores da reformulação comercial (comercial_eventos)
+  const ev = prospectados.length
+    ? ((await db()`
+        select tipo, count(distinct lead_id)::int as n from comercial_eventos
+        where conta_id = ${conta} and lead_id = any(${prospectados})
+        group by tipo
+      `.catch(() => [])) as unknown as { tipo: string; n: number }[])
+    : [];
+  const nEv = (t: string) => Number(ev.find((x) => x.tipo === t)?.n || 0);
+  const indicador = (chave: string, rotulo: string, explica: string, quantos: number, base: number, principal = false): Indicador => ({ chave, rotulo, explica, quantos, base, taxa: taxa(quantos, base), principal });
+  const propostasEnviadas = nEv('proposta_enviada');
+  const aceites = nEv('aceite');
+  const assumir = (await db()`
+    select extract(epoch from (
+      select min(m.criado_em) from conversa_mensagens m
+      where m.conta_id = e.conta_id and m.lead_id = e.lead_id and m.autor = 'eu' and not m.robo and m.criado_em > e.criado_em
+    ) - e.criado_em) / 60 as minutos
+    from comercial_eventos e
+    where e.conta_id = ${conta} and e.tipo = 'transferencia' and (${desde}::timestamptz is null or e.criado_em >= ${desde}::timestamptz)
+  `.catch(() => [])) as unknown as { minutos: number | null }[];
+  const minutos = assumir.map((x) => Number(x.minutos)).filter((x) => Number.isFinite(x) && x >= 0).sort((a, c) => a - c);
+  const comercial: Comercial = {
+    indicadores: [
+      indicador('abertura', 'Abertura', 'Respostas humanas / abordados', responderam, abordados),
+      indicador('continuidade', 'Continuidade', 'Conversas / respostas humanas', conversaram, responderam),
+      indicador('problema', 'Problema confirmado', 'O lead confirmou uma dificuldade / conversas', nEv('problema_confirmado'), conversaram),
+      indicador('previa_pedida', 'Prévia pedida', 'Pediu para ver a ideia / conversas', nEv('previa_solicitada'), conversaram),
+      indicador('previa_enviada', 'Prévia enviada', 'A prévia saiu de verdade / conversas', nEv('previa_enviada'), conversaram),
+      indicador('propostas', 'Propostas / conversas', 'Proposta enviada de verdade (link na conversa) / conversas. O indicador principal desta mudança.', propostasEnviadas || propostas, conversaram, true),
+      indicador('fechamento', 'Fechamentos / propostas', 'Fecharam / propostas', fecharam, propostasEnviadas || propostas),
+      indicador('resultado', 'Fechamentos / abordados', 'O resultado final da prospecção', fecharam, abordados),
+      indicador('aceite', 'Aceite online', 'Aceitaram pela página da proposta (nunca inferido por clique)', aceites, propostasEnviadas || propostas),
+    ],
+    contagens: [
+      { chave: 'recusa', rotulo: 'Recusas (pediram para parar)', quantos: nEv('recusa') },
+      { chave: 'numero_errado', rotulo: 'Contatos errados', quantos: nEv('numero_errado') },
+      { chave: 'transferencia', rotulo: 'Transferências para o Lucas', quantos: nEv('transferencia') },
+      { chave: 'transferencia_falhou', rotulo: 'Transferências que falharam', quantos: nEv('transferencia_falhou') },
+      { chave: 'revisao', rotulo: 'Conversas que pediram revisão', quantos: nEv('revisao') },
+    ],
+    tempoAteAssumir: minutos.length ? Math.round(minutos[Math.floor(minutos.length / 2)]) : null,
+    entrada,
+  };
   return {
     dias,
+    comercial,
     desde: desde ? desde.toISOString() : null,
     funil,
     tempoResposta: tempos.length ? Math.round(tempos[Math.floor(tempos.length / 2)]) : null,

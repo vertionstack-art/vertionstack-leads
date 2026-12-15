@@ -147,6 +147,36 @@ export default async function PaginaPlacar({ searchParams }: { searchParams: Pro
           )}
         </Bloco>
 
+        {/* ------------------------------------- reformulação comercial 1.0 (15/12) */}
+        <Bloco
+          titulo="Comercial 1.0: do problema à proposta"
+          explica={
+            <>
+              Os indicadores do documento da reformulação. O principal é <b className="text-tinta">propostas / conversas</b>. Com menos de {AMOSTRA_MINIMA} na base, a taxa aparece apagada: poucos dados, nada de conclusão. Referência histórica de 03/12/2026: 3 propostas em 32 conversas (9,38%) — orienta, não prova causa.
+            </>
+          }
+        >
+          <ul className="grid gap-2 sm:grid-cols-3">
+            {p.comercial.indicadores.map((x) => {
+              const pouco = x.base < AMOSTRA_MINIMA;
+              return (
+                <li key={x.chave} className={`rounded-[16px] p-3 ${x.principal ? 'bg-lavanda ring-2 ring-tinta' : 'bg-zinc-50'}`}>
+                  <p className="text-[12px] font-bold text-tinta/70">{x.rotulo}</p>
+                  <p className={`mt-1 text-[22px] font-extrabold tabular-nums ${pouco ? 'text-zinc-400' : ''}`}>{x.base ? pct(x.taxa) : 'sem dados'}</p>
+                  <p className="mt-1 text-[11px] font-semibold text-tinta/60">{num(x.quantos)} de {num(x.base)} · {x.explica}</p>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 text-[12.5px] font-semibold text-zinc-600">
+            {p.comercial.contagens.map((c) => `${c.rotulo}: ${num(c.quantos)}`).join(' · ')}
+            {' · '}Tempo até você assumir depois de uma transferência: <b className="text-tinta">{tempo(p.comercial.tempoAteAssumir)}</b>
+          </p>
+          <p className="mt-1.5 text-[12.5px] font-semibold text-zinc-600">
+            Entrada espontânea (quem chamou primeiro, fora do funil acima): {num(p.comercial.entrada.leads)} contatos · {num(p.comercial.entrada.propostas)} propostas · {num(p.comercial.entrada.fecharam)} fecharam.
+          </p>
+        </Bloco>
+
         <div className="grid gap-5 lg:grid-cols-2">
           <Bloco titulo="Por fonte" explica="De onde veio o lead.">
             <Tabela linhas={p.porFonte} vazio="Sem abordagens no período." />
