@@ -1,3 +1,4 @@
+import { registrarEventoComercial } from '@/lib/memoria-comercial';
 import { RECEITA_TELEFONE_PENDENTE } from '@/lib/filosofia-comercial';
 import { NextResponse } from 'next/server';
 import { atualizarLead, buscarLead } from '@/lib/db';
@@ -217,6 +218,12 @@ export async function POST(req: Request, ctx: Ctx) {
     if (i === 0 && ideia && typeof m === 'object') await db()`update conversa_mensagens set ideia = ${ideia} where id = ${m.id}`;
   }
   const m = gravadas[gravadas.length - 1] ?? null;
+  // a prévia ou a proposta saiu de verdade nesta mensagem: evento com data para o Placar (nunca por clique)
+  if (gravadas.length) {
+    const tudo = partes.slice(0, gravadas.length).join(' ');
+    if (/\/p\/[^\s]+/.test(tudo)) await registrarEventoComercial(contaId, idLead, 'proposta_enviada', null, 'whatsapp', `proposta:${gravadas[0].id}`).catch(() => false);
+    if (/\/s\/[^\s]+/.test(tudo)) await registrarEventoComercial(contaId, idLead, 'previa_enviada', null, 'whatsapp', `previa:${gravadas[0].id}`).catch(() => false);
+  }
   await registrarEvento(contaId, idLead, 'whatsapp', `WhatsApp enviado pela ferramenta: “${final.replace(/\s+/g, ' ').slice(0, 160)}${final.length > 160 ? '…' : ''}”`, quem);
   await db()`update leads set contatado_em = coalesce(contatado_em, now()) where conta_id = ${contaId} and id = ${idLead}`;
   // primeira mensagem: o robô fica de prontidão; depois de ele já ter falado, você assumiu e ele pausa

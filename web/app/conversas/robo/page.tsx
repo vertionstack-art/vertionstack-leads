@@ -47,7 +47,7 @@ export default async function PaginaTreino() {
         empresa={t.empresa}
         oferta={t.oferta}
         escritaAprendida={escrita}
-        catalogo={CATALOGO.filter((s) => s.familia !== 'cortesia').map((s) => s.nome)}
+        catalogo={CATALOGO.filter((s) => s.familia !== 'cortesia' && !s.arquivado).map((s) => s.nome)}
         iaLigada={cabecaLigada()}
       />
       <TestarIas />

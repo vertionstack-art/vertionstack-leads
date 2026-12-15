@@ -672,9 +672,9 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
   const tudo = enviados.join(' ');
   await registrarEvento(conta, leadId, 'whatsapp', `Robô respondeu: “${tudo.replace(/\s+/g, ' ').slice(0, 160)}”`, 'Robô');
   await marcarRespondido(conta, leadId, ctx.ultimoClienteId, true);
-  if (entrega && d.alteracoesCrm && /https?:\/\//.test(entrega) && ctx.links.some((l) => tudo.includes(l))) {
-    await registrarEventoComercial(conta, leadId, 'previa_enviada', entrega.slice(0, 200), 'robo', `entrega:${chave}`);
-  }
+  // prévia ou proposta que saiu de verdade (o link estava na mensagem): evento com data para o Placar
+  if (/\/s\/[^\s]+/.test(tudo)) await registrarEventoComercial(conta, leadId, 'previa_enviada', null, 'robo', `previa:${chave}`);
+  if (/\/p\/[^\s]+/.test(tudo)) await registrarEventoComercial(conta, leadId, 'proposta_enviada', null, 'robo', `proposta:${chave}`);
 
   if (d.acao === 'encerrar') {
     // encerrar não é perda nem recusa: o robô se despede e sai da conversa (o Lucas decide o status)

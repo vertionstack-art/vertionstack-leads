@@ -1,3 +1,4 @@
+import { registrarEventoComercial } from '@/lib/memoria-comercial';
 import { NextResponse } from 'next/server';
 import { atualizarLead, buscarLead } from '@/lib/db';
 import { lerCaminho } from '@/lib/token-proposta';
@@ -68,6 +69,8 @@ export async function POST(req: Request) {
   };
   await atualizarLead(conta, lead.id, { proposta: nova, status: 'fechado' }, null);
   await registrarEvento(conta, lead.id, 'proposta_fechada', `Proposta aceita online por ${nome}`, null);
+  // o aceite de verdade (nunca inferido por clique ou abertura): conta no Placar da reformulação comercial
+  await registrarEventoComercial(conta, lead.id, 'aceite', `Aceite online por ${nome}`, 'proposta', `aceite:${lead.id}`).catch(() => false);
   await registrarAcesso(req, `proposta-aceite:${lead.id}`, 'ok');
   await avisarAceite(conta, lead.name, nome, valores.entrada, valores.mensalidade);
   return NextResponse.json({ ok: true, em });

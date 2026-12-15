@@ -94,6 +94,12 @@ export interface Servico {
    * o caso da maioria — só os itens realmente específicos listam ramo.
    */
   ramos?: Ramo[];
+  /**
+   * Fora da oferta, mas mantido para as propostas antigas que já o marcaram
+   * (tirar daqui mudaria o preço delas). Não aparece para marcar de novo nem
+   * entra no que o robô e o copiloto sabem. Reformulação comercial 15/12/2026.
+   */
+  arquivado?: boolean;
 }
 
 /** Um item cabe no lead quando não tem ramo declarado, ou quando o ramo bate. */
@@ -215,7 +221,7 @@ export const CATALOGO: Servico[] = [
     id: 'agendamento',
     nome: 'Agendamento online',
     familia: 'conversao',
-    beneficio: 'O cliente marca horário sozinho, inclusive de madrugada, sem ocupar seu atendente.',
+    beneficio: 'O cliente escolhe o horário livre na agenda e o pedido chega organizado para a equipe.',
     preco: 150,
     custo: 0,
     sugerido: 'avancado',
@@ -228,6 +234,8 @@ export const CATALOGO: Servico[] = [
     preco: 200,
     custo: 0,
     sugerido: 'avancado',
+    // atendimento automático ao público não faz parte da oferta (documento da reformulação comercial)
+    arquivado: true,
   },
   {
     id: 'crm',

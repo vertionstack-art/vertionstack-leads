@@ -260,10 +260,19 @@ export function montarProposta(cfg: ConfigProposta): Proposta {
 
 // -------------------------------------------------- texto para enviar
 
-export function textoDaProposta(nomeCliente: string, p: Proposta, previaUrl?: string | null): string {
+export function textoDaProposta(
+  nomeCliente: string,
+  p: Proposta,
+  previaUrl?: string | null,
+  contexto?: { dor?: string; mudanca?: string; exclusoes?: string; indicador?: string } | null,
+): string {
   const linhas: string[] = [];
   linhas.push(`*Proposta — ${nomeCliente}*`);
   linhas.push('');
+  // a dificuldade nas palavras do cliente e o que muda (só o que foi confirmado na conversa)
+  if (contexto?.dor?.trim()) linhas.push(`O que você contou: ${contexto.dor.trim()}`);
+  if (contexto?.mudanca?.trim()) linhas.push(`O que muda: ${contexto.mudanca.trim()}`);
+  if (contexto?.dor?.trim() || contexto?.mudanca?.trim()) linhas.push('');
 
   const rotulo = (i: ItemDaProposta) => `• ${i.nome}${i.brinde ? ' _(incluso)_' : ''}`;
 
@@ -307,6 +316,8 @@ export function textoDaProposta(nomeCliente: string, p: Proposta, previaUrl?: st
   } else if (temHospedagem) {
     linhas.push('Hospedagem e certificado de segurança já inclusos.');
   }
+  if (contexto?.exclusoes?.trim()) linhas.push(`Não está incluso: ${contexto.exclusoes.trim()}`);
+  if (contexto?.indicador?.trim()) linhas.push(`Como vamos acompanhar: ${contexto.indicador.trim()}`);
   linhas.push('Qualquer dúvida, é só chamar.');
 
   return linhas.join('\n');

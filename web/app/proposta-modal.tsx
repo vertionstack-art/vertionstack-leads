@@ -1,5 +1,6 @@
 'use client';
 
+import type { ContextoProposta } from '@/lib/financeiro';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Check, X } from 'lucide-react';
 import type { Lead } from '@/lib/db';
@@ -77,6 +78,8 @@ export default function PropostaModal({
   // null = usa o preço que o sistema calcula
   const [entradaManual, setEntradaManual] = useState<number | null>(salvo?.entradaManual ?? null);
   const [mensalidadeManual, setMensalidadeManual] = useState<number | null>(salvo?.mensalidadeManual ?? null);
+  // reformulação comercial (15/12): a dor nas palavras do cliente, o que muda, exclusões e o indicador
+  const [contexto, setContexto] = useState<ContextoProposta>(((lead.proposta || {}) as { contexto?: ContextoProposta }).contexto || {});
   const [copiado, setCopiado] = useState(false);
   const [copiadoLink, setCopiadoLink] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -138,7 +141,8 @@ export default function PropostaModal({
    */
   const ramo = useMemo(() => ramoDaCategoria(lead.category), [lead.category]);
   const [verTudo, setVerTudo] = useState(false);
-  const visivel = (s: (typeof CATALOGO)[number]) => verTudo || serveAoRamo(s, ramo);
+  // item arquivado (ex.: atendimento automático) só aparece se esta proposta já o tinha marcado
+  const visivel = (s: (typeof CATALOGO)[number]) => (!s.arquivado || Boolean(marcacoes[s.id])) && (verTudo || serveAoRamo(s, ramo));
   const escondidos = useMemo(() => CATALOGO.filter((s) => !serveAoRamo(s, ramo)).length, [ramo]);
 
   /** marca de uma vez tudo o que está à mostra numa família */
@@ -176,13 +180,13 @@ export default function PropostaModal({
 
   async function salvar() {
     setGuardando(true);
-    await aoSalvar({ marcacoes, porte, formalizacao, desconto, descontoMensal, ignorarTeto, entradaManual, mensalidadeManual, fechado });
+    await aoSalvar({ marcacoes, porte, formalizacao, desconto, descontoMensal, ignorarTeto, entradaManual, mensalidadeManual, fechado, contexto });
     setSalvouAlgumaVez(true);
     setGuardando(false);
   }
 
   function copiarTexto() {
-    navigator.clipboard.writeText(textoDaProposta(lead.name, proposta, lead.previaUrl));
+    navigator.clipboard.writeText(textoDaProposta(lead.name, proposta, lead.previaUrl, contexto));
     setCopiado(true);
     setTimeout(() => setCopiado(false), 2000);
   }
@@ -315,6 +319,29 @@ export default function PropostaModal({
                   </button>
                 ))}
               </div>
+            </section>
+
+            {/* contexto (reformulação comercial 15/12): o que a pessoa confirmou, nas palavras dela */}
+            <section className="mb-6 rounded-[16px] bg-zinc-50 p-3">
+              <h3 className="mb-1 text-[13px] font-bold text-tinta">O que a proposta resolve</h3>
+              <p className="mb-2 text-[11.5px] leading-snug text-zinc-600">Só o que o cliente confirmou na conversa. Fica vazio se não houver. Aparece no texto copiado e na página da proposta.</p>
+              {([
+                ['dor', 'A dificuldade, nas palavras do cliente', 'Ex.: "a gente manda as mesmas fotos várias vezes"'],
+                ['mudanca', 'O que muda', 'Ex.: galeria por tipo de obra e pedido de orçamento com a cidade'],
+                ['exclusoes', 'O que não está incluso', 'Ex.: fotos profissionais, tráfego pago'],
+                ['indicador', 'Como vamos acompanhar', 'Ex.: pedidos de orçamento que chegam já com a referência'],
+              ] as const).map(([k, rotulo, dica]) => (
+                <label key={k} className="mb-2 block">
+                  <span className="mb-0.5 block text-[12px] font-semibold text-zinc-700">{rotulo}</span>
+                  <textarea
+                    value={contexto[k] || ''}
+                    onChange={(e) => setContexto((c) => ({ ...c, [k]: e.target.value.slice(0, 400) }))}
+                    rows={2}
+                    placeholder={dica}
+                    className="w-full rounded-[12px] border border-zinc-300 bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-roxo-500"
+                  />
+                </label>
+              ))}
             </section>
 
             {/* formalização */}

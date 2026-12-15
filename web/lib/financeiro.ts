@@ -55,6 +55,15 @@ export interface CfgProposta {
   mensalidadeManual?: number | null;
   fechado?: boolean;
   fechadoEm?: string;
+  /** reformulação comercial (15/12): a dificuldade nas palavras do cliente, o que muda, exclusões e o indicador */
+  contexto?: ContextoProposta;
+}
+
+export interface ContextoProposta {
+  dor?: string;
+  mudanca?: string;
+  exclusoes?: string;
+  indicador?: string;
 }
 
 export function valores(cfg: CfgProposta | null): { entrada: number; mensalidade: number } | null {

@@ -98,6 +98,7 @@ export default async function PaginaProposta({
     descontoMensal?: boolean;
     entradaManual?: number | null;
     mensalidadeManual?: number | null;
+    contexto?: { dor?: string; mudanca?: string; exclusoes?: string; indicador?: string };
     aceite?: { nome: string; em: string };
   };
 
@@ -177,6 +178,15 @@ export default async function PaginaProposta({
           </p>
         </section>
 
+        {/* -------------------------------- contexto (reformulação 15/12) */}
+        {(cfg.contexto?.dor || cfg.contexto?.mudanca) && (
+          <section className="condicoes">
+            <h2 className="secao-titulo">O que conversamos</h2>
+            {cfg.contexto?.dor && <p className="lead"><strong>O que você contou:</strong> {cfg.contexto.dor}</p>}
+            {cfg.contexto?.mudanca && <p className="lead"><strong>O que muda:</strong> {cfg.contexto.mudanca}</p>}
+          </section>
+        )}
+
         {/* ----------------------------------------------------- proposta */}
         <section className="planos planos--unico">
           <div className={`plano plano--fechado ${fechado ? 'plano--contratado' : ''}`}>
@@ -248,6 +258,13 @@ export default async function PaginaProposta({
             <a className="previa-botao" href={lead.previaUrl} target="_blank" rel="noopener noreferrer">
               Ver a prévia
             </a>
+          </section>
+        )}
+
+        {(cfg.contexto?.exclusoes || cfg.contexto?.indicador) && (
+          <section className="condicoes">
+            {cfg.contexto?.exclusoes && <p className="lead"><strong>Não está incluso:</strong> {cfg.contexto.exclusoes}</p>}
+            {cfg.contexto?.indicador && <p className="lead"><strong>Como vamos acompanhar:</strong> {cfg.contexto.indicador}</p>}
           </section>
         )}
 
