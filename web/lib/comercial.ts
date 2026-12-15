@@ -32,13 +32,13 @@ export const ESTAGIOS: Record<IdEstagio, { rotulo: string; objetivo: string }> =
   sem_contato: { rotulo: 'Ainda sem contato', objetivo: 'Abrir a conversa com um motivo real e uma pergunta fácil. Não vender tudo de uma vez.' },
   aguardando_resposta: { rotulo: 'Esperando resposta', objetivo: 'Só retomar se fizer sentido, com um motivo novo ou uma pergunta melhor. Nada de "viu minha mensagem?".' },
   conversa_iniciada: { rotulo: 'Conversa começou', objetivo: 'Responder o que ele disse e entender quem é e o que precisa. Uma pergunta por vez.' },
-  descoberta: { rotulo: 'Entendendo a necessidade', objetivo: 'Descobrir como os clientes chegam hoje, o que incomoda e quem decide, sem interrogatório. Depois ligar a necessidade ao serviço certo.' },
+  descoberta: { rotulo: 'Entendendo a necessidade', objetivo: 'Descobrir como a tarefa acontece hoje (pedido, reserva, visita, orçamento, agendamento) e se algo dificulta ou toma tempo da equipe, sem interrogatório. Se já funciona, aceitar. Só então ligar a uma ideia concreta.' },
   proposta: { rotulo: 'Proposta na mesa', objetivo: 'Tirar dúvidas da proposta e combinar o próximo passo. Não recomeçar a apresentação.' },
   negociacao: { rotulo: 'Negociando', objetivo: 'Entender o que pesa na decisão e responder com o que é confirmado. Condição nova é com o vendedor.' },
   fechado: { rotulo: 'Fechado', objetivo: 'Combinar os próximos passos do projeto. Nada de vender de novo.' },
   sem_interesse: { rotulo: 'Disse que não tem interesse', objetivo: 'Respeitar. No máximo um agradecimento curto, deixando a porta aberta sem insistir.' },
   pediu_parar: { rotulo: 'Pediu para não ser contatado', objetivo: 'Não mandar mais nada de venda.' },
-  retorno_combinado: { rotulo: 'Retorno combinado', objetivo: 'Voltar na data combinada, lembrando do que foi conversado.' },
+  retorno_combinado: { rotulo: 'Retorno combinado', objetivo: 'Voltar só na data combinada, lembrando do que foi conversado. A sequência fria fica suspensa.' },
 };
 
 /**
@@ -52,7 +52,7 @@ export const SERVICOS = {
   captacao: 'Captação de contatos: formulário, botão de WhatsApp e chamadas claras para o visitante virar conversa.',
   agendamento: 'Agendamento: marcar horário com menos troca de mensagem. Faz sentido para clínica, consultório, salão, barbearia, estética, pet, aulas.',
   orcamento: 'Pedidos de orçamento organizados: o pedido chega com as informações certas, sem ida e volta.',
-  automacao: 'Automação de atendimento e integração com WhatsApp: respostas iniciais, triagem e encaminhamento, para quem recebe muita mensagem.',
+  automacao: 'Automação de processos internos: ligar ferramentas que a empresa já usa (registrar pedidos, avisar a equipe, distribuir tarefas). NÃO é atendimento automático ao público nem chatbot.',
 } as const;
 export type IdServico = keyof typeof SERVICOS;
 
@@ -161,7 +161,7 @@ function oportunidadesDe(l: LeadComercial, s: LeituraSite | null): Oportunidade[
   }
   const ks = l.websiteKind;
   const st = l.siteStatus || '';
-  if (ks === 'none') o.push({ servico: 'site', motivo: 'Não tem site cadastrado no Google: quem pesquisa só acha o endereço e o telefone.' });
+  if (ks === 'none') o.push({ servico: 'site', motivo: 'O perfil no Google não tem endereço de site (fato). Isso NÃO prova perda de cliente: pergunte onde indicam a informação que o cliente procura.' });
   else if (ks === 'social' || st === 'virou_social') o.push({ servico: 'site', motivo: 'O "site" no Google leva para rede social ou página de links, não para um site próprio.' });
   else if (st === 'encurtador') o.push({ servico: 'site', motivo: 'O "site" no Google é só um link encurtado, não um site próprio.' });
   else if (['fora_do_ar', 'nao_encontrado', 'certificado_vencido'].includes(st)) o.push({ servico: 'site', motivo: `O site cadastrado no Google tem problema: ${l.siteDetalhe || 'não abre'}.` });
@@ -176,11 +176,11 @@ function oportunidadesDe(l: LeadComercial, s: LeituraSite | null): Oportunidade[
     if (RAMO_COM_HORARIO.test(ramo) && !s.agendamento) o.push({ servico: 'agendamento', motivo: 'O ramo trabalha com horário marcado e a página inicial não fala em agendar (não afirme que falta: pergunte como marcam).' });
     if (s.orcamento || RAMO_COM_ORCAMENTO.test(ramo)) o.push({ servico: 'orcamento', motivo: s.orcamento ? 'O site pede para o visitante solicitar orçamento.' : 'O ramo vende por orçamento.' });
     if (!s.celular) o.push({ servico: 'melhoria', motivo: 'O HTML não tem a etiqueta de celular (viewport): a página pode abrir pequena no celular. Confirme abrindo no celular.' });
-    if (s.whatsapp && (s.formulario || s.agendamento)) o.push({ servico: 'automacao', motivo: 'Já recebe contato por WhatsApp e formulário: dá para organizar o atendimento inicial.' });
+    if (s.whatsapp && (s.formulario || s.agendamento)) o.push({ servico: 'automacao', motivo: 'Recebe contato por WhatsApp e por formulário: pode valer perguntar como a equipe registra e distribui esses pedidos (processo interno, não atendimento automático).' });
   } else if (ks === 'none' && RAMO_COM_HORARIO.test(ramo)) {
     o.push({ servico: 'agendamento', motivo: 'O ramo trabalha com horário marcado.' });
   }
-  if (l.semAnuncio === false) o.push({ servico: 'landing', motivo: 'O site tem tag de anúncio: provavelmente anuncia, e campanha rende mais com página própria.' });
+  if (l.semAnuncio === false) o.push({ servico: 'landing', motivo: 'O site tem tag de anúncio: talvez anuncie (hipótese). Pergunte para onde levam quem clica, sem prometer resultado.' });
 
   // um serviço aparece uma vez, com o primeiro motivo
   return o.filter((x, i, a) => a.findIndex((y) => y.servico === x.servico) === i).slice(0, 4);
@@ -221,8 +221,8 @@ function fatosDe(l: LeadComercial, s: LeituraSite | null, conversa: FalaComercia
 function naoSabemosDe(l: LeadComercial, s: LeituraSite | null, conversa: FalaComercial[]): string[] {
   const n: string[] = [];
   const falou = conversa.filter((m) => m.autor === 'cliente' && !m.automatica).map((m) => m.texto).join(' ').toLowerCase();
-  if (!/dono|respons[áa]vel|s[óo]cio|eu mesm|sou eu|propriet/.test(falou)) n.push('Se estamos falando com quem decide.');
-  if (!/cliente|chega|indica[çc]|instagram|google|boca a boca|an[úu]ncio/.test(falou)) n.push('Como os clientes chegam hoje.');
+  if (!/dono|respons[áa]vel|s[óo]cio|eu mesm|sou eu|propriet|recep|atend|gerent/.test(falou)) n.push('O papel de quem responde (só se a pessoa disser; não pergunte cargo, não peça o dono).');
+  if (!/cliente|chega|indica[çc]|instagram|google|boca a boca|an[úu]ncio|marca|pedido|agenda/.test(falou)) n.push('Como a tarefa principal acontece hoje (pedido, reserva, agendamento, orçamento) e se toma tempo da equipe.');
   if (l.websiteKind === 'site' && s && !s.lido) n.push('Como está o site por dentro (não deu para ler a página: isso NÃO é defeito).');
   if (!l.interesse.length && !l.ideia) n.push('O que ele mesmo acha que precisa.');
   return n.slice(0, 3);
@@ -243,16 +243,37 @@ function followUpDe(conversa: FalaComercial[], estagio: IdEstagio, agora = Date.
     depois = t;
   }
   const diasDesdeNossa = ultimaNossa ? diasCalendario(ultimaNossa.em, agora) : null;
+  // a primeira mensagem da sequência sem resposta (o contato inicial): D+2 e D+5 contam dela (reformulação 15/12)
+  let inicioSequencia: string | null = null;
+  for (let i = conversa.length - 1; i >= 0; i--) {
+    const m = conversa[i];
+    if (m.autor === 'cliente' && !m.automatica) break;
+    if (m.autor === 'eu') inicioSequencia = m.em;
+  }
+  const diasDesdeInicio = inicioSequencia ? diasCalendario(inicioSequencia, agora) : null;
   if (estagio === 'pediu_parar') return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'Ele pediu para não ser mais contatado. Não mande nada de venda.' };
-  if (estagio === 'sem_interesse') return { diasDesdeNossa, semResposta, podeMandar: semResposta === 0, recomendacao: 'Disse que não tem interesse: no máximo um agradecimento curto, sem insistir.' };
+  if (estagio === 'sem_interesse') return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'Disse que não tem interesse: não retome. Encerrado.' };
+  if (estagio === 'retorno_combinado') return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'Há data combinada: a sequência fria fica suspensa até lá.' };
   if (estagio === 'fechado') return { diasDesdeNossa, semResposta, podeMandar: true, recomendacao: 'Cliente fechado: só falar do projeto.' };
   if (!ultimaNossa) return { diasDesdeNossa, semResposta, podeMandar: true, recomendacao: 'Ainda não mandamos nada.' };
   const ultima = conversa[conversa.length - 1];
-  if (ultima?.autor === 'cliente' && !ultima.automatica) return { diasDesdeNossa, semResposta: 0, podeMandar: true, recomendacao: 'A última mensagem é dele: responder, não é follow-up.' };
-  if (semResposta >= 4) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: `Já são ${semResposta} mensagens nossas sem resposta (a abordagem e 3 follow-ups). Pare aqui.` };
-  // follow-up no dia seguinte (pedido do Lucas, 03/12/2026): o que segura é o calendário, não 48 h
-  if (diasDesdeNossa !== null && diasDesdeNossa < 1) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'A última mensagem saiu hoje. O follow-up é a partir de amanhã.' };
-  return { diasDesdeNossa, semResposta, podeMandar: true, recomendacao: `Sem resposta há ${diasDesdeNossa} dias (${semResposta} ${semResposta === 1 ? 'mensagem nossa' : 'mensagens nossas'} seguidas). Dá para retomar com um motivo novo.` };
+  if (ultima?.autor === 'cliente' && !ultima.automatica) return { diasDesdeNossa, semResposta: 0, podeMandar: true, recomendacao: 'A última mensagem é dele: responder, não é retomada.' };
+  // no máximo duas retomadas: a abertura + D+2 + D+5
+  if (semResposta >= 3) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'Já saíram a abertura e as duas retomadas sem resposta. Pare aqui.' };
+  if (semResposta === 1 && diasDesdeInicio !== null && diasDesdeInicio < 2) {
+    return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'A 1ª retomada é em D+2 a partir do contato inicial.' };
+  }
+  if (semResposta === 2) {
+    if (diasDesdeInicio !== null && diasDesdeInicio < 5) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'A 2ª e última retomada é em D+5 a partir do contato inicial.' };
+    // a 1ª saiu atrasada a ponto de coincidir: a 2ª espera pelo menos 2 dias depois dela
+    if (diasDesdeNossa !== null && diasDesdeNossa < 2) return { diasDesdeNossa, semResposta, podeMandar: false, recomendacao: 'A 1ª retomada saiu atrasada; a 2ª espera 2 dias para não coincidir.' };
+  }
+  return {
+    diasDesdeNossa,
+    semResposta,
+    podeMandar: true,
+    recomendacao: semResposta === 1 ? `D+${diasDesdeInicio}: cabe a 1ª retomada, só com uma ideia útil.` : `D+${diasDesdeInicio}: cabe a 2ª e última retomada, para encerrar com educação.`,
+  };
 }
 
 /** "no que posso te ajudar?", "pois não?", "do que se trata?", "quem fala?" */
@@ -300,7 +321,7 @@ export function fichaEmTexto(f: FichaComercial): string {
         ? 'Quem procurou quem: foi ELE quem nos procurou.'
         : null,
     f.contato.perguntouAssunto
-      ? 'ATENÇÃO: a pessoa perguntou do que se trata ("no que posso ajudar?" ou parecido). Ela NÃO é cliente pedindo serviço: responda retomando o motivo do nosso contato em 1 frase (o mesmo da primeira mensagem) e pergunte se é ela quem cuida do site/divulgação ou com quem você pode falar sobre isso. Proibido responder "como posso ajudar" ou oferecer lista de serviços.'
+      ? 'ATENÇÃO: a pessoa perguntou do que se trata ("no que posso ajudar?" ou parecido). Ela NÃO é cliente pedindo serviço: retome em 1 frase o fato observado da primeira mensagem e faça a pergunta simples sobre a rotina. Não peça o responsável, o dono nem o contato de ninguém. Proibido responder "como posso ajudar" ou oferecer lista de serviços.'
       : null,
     'Fatos (observados, pode usar):',
     ...(f.fatos.length ? f.fatos.map((x) => `- ${x}`) : ['- quase nada além do nome']),

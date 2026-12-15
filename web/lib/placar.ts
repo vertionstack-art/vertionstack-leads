@@ -245,8 +245,8 @@ export async function montarPlacar(conta: string, dias: number | null): Promise<
     if (marca) {
       comMarca++;
       const [ab, jeito] = marca.slice(3).split('+');
-      const estilo = estiloDe.get(Number(ab)) || 'desconhecido';
-      somar(estilos, estilo, ESTILOS[estilo] || estilo, antesDoFollowup, fechou);
+      const estilo = ab === 'v2' ? 'comercial_1' : estiloDe.get(Number(ab)) || 'desconhecido';
+      somar(estilos, estilo, estilo === 'comercial_1' ? 'Comercial 1.0 (fato + pergunta da rotina)' : ESTILOS[estilo] || estilo, antesDoFollowup, fechou);
       somar(jeitos, jeito, jeito === 'livre' ? 'Sem jeito sorteado' : jeitoDe.get(jeito) || jeito, antesDoFollowup, fechou);
     }
 

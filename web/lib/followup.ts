@@ -1,28 +1,32 @@
 /**
  * Follow-up de quem não respondeu (pedido do Lucas, 03/12/2026).
  *
- * Fluxo: todo dia ele abre Conversas → Follow-up e clica em "Iniciar
- * follow-up". A lista traz quem recebeu a nossa mensagem num dia anterior e
- * NUNCA respondeu (resposta automática do WhatsApp Business não conta como
- * resposta). A IA escreve um follow-up direto e provocativo para cada um,
- * com um jeito diferente por lead, e o navegador manda um por vez com
- * intervalo sorteado de 30 s a 1min30.
+ * Reformulação comercial (15/12/2026): "retomada", no máximo duas, em D+2
+ * e D+5 contados do CONTATO INICIAL (antes a 2ª contava da 1ª e caía em
+ * D+7). A 1ª traz uma ideia útil; a 2ª encerra com educação. Sem nada útil
+ * a acrescentar, a retomada é pulada. A primeira resposta humana cancela a
+ * sequência; data combinada (lembrete ou memória comercial) suspende.
+ * Lead da Receita fica de fora enquanto a pendência dos telefones existir.
  *
  * Proteções do número:
- *   - no máximo 3 follow-ups por lead (abordagem + 3, depois para);
- *   - espera entre eles: 1 dia, depois 2, depois 4 (dias do calendário);
- *   - no máximo 40 follow-ups por dia na conta (servidor);
- *   - texto parecido demais com outro follow-up recente é barrado (servidor).
+ *   - no máximo 2 retomadas por lead (abordagem + 2, depois para);
+ *   - a 2ª espera pelo menos 2 dias depois da 1ª, se a 1ª saiu atrasada;
+ *   - no máximo 20 por dia e 10 por hora na conta (servidor);
+ *   - só das 9h às 18h de Brasília (lib/fila, dentroDaJanela);
+ *   - texto parecido demais com outro recente é barrado (servidor).
  */
 
 import { db } from './sql';
 import { daLinha } from './db';
 import { numeroWhatsapp } from './telefone';
 import { ehAutomatica, segundosDepois } from './automatica';
+import { RECEITA_TELEFONE_PENDENTE } from './filosofia-comercial';
 
 export const MAX_FOLLOWUPS = 2;
-/** dias de espera antes do 1º, 2º e 3º follow-up, contados da nossa última mensagem */
+/** D+2 e D+5: dias desde o CONTATO INICIAL para a 1ª e a 2ª retomada */
 export const ESPERA_DIAS = [2, 5];
+/** se a 1ª saiu atrasada, a 2ª espera pelo menos isto depois dela (para não coincidir) */
+export const MINIMO_ENTRE_RETOMADAS = 2;
 export const LIMITE_FOLLOWUPS_POR_DIA = 20;
 /** e no máximo 10 por hora (o teto da conta, lib/guarda-envio, vale por cima) */
 export const LIMITE_FOLLOWUPS_POR_HORA = 10;
@@ -88,6 +92,9 @@ export async function leadsParaFollowup(conta: string): Promise<ItemFollowup[]> 
       join leads l on l.conta_id = m.conta_id and l.id = m.lead_id
      where m.conta_id = ${conta}
        and l.status in ('novo', 'contatado') and not l.so_proposta
+       and (l.lembrete_em is null or l.lembrete_em < now())
+       and not exists (select 1 from lead_comercial c where c.conta_id = l.conta_id and c.lead_id = l.id and coalesce(c.campos->>'data_combinada', '') <> '')
+       and (${!RECEITA_TELEFONE_PENDENTE} or coalesce(l.origem, '') not in ('cnae', 'cnpj'))
      order by m.lead_id, m.criado_em, m.id`;
   const porLead = new Map<string, { autor: string; texto: string; passo: string | null; em: string }[]>();
   for (const m of msgs) {
@@ -113,7 +120,9 @@ export async function leadsParaFollowup(conta: string): Promise<ItemFollowup[]> 
     const feitos = nossas.filter((m) => m.passo === 'followup').length;
     if (feitos >= MAX_FOLLOWUPS) continue;
     const ultima = nossas[nossas.length - 1];
-    if (diasEntre(ultima.em) < ESPERA_DIAS[feitos]) continue;
+    // D+2 e D+5 contados do contato inicial; a 2ª não coincide com uma 1ª atrasada
+    if (diasEntre(nossas[0].em) < ESPERA_DIAS[feitos]) continue;
+    if (feitos > 0 && diasEntre(ultima.em) < MINIMO_ENTRE_RETOMADAS) continue;
     // o texto do último envio inteiro (os balões que saíram juntos)
     const blocos: string[] = [];
     for (let i = nossas.length - 1; i >= 0; i--) {

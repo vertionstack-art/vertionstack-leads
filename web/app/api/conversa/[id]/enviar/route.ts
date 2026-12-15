@@ -1,3 +1,4 @@
+import { RECEITA_TELEFONE_PENDENTE } from '@/lib/filosofia-comercial';
 import { NextResponse } from 'next/server';
 import { atualizarLead, buscarLead } from '@/lib/db';
 import { exigirSessao, origemConfere, recusarOrigem } from '@/lib/auth';
@@ -14,7 +15,6 @@ import { PARECENCA_MAX, aberturasRecentes, cotaDeHoje, parecenca, primeirasHoje,
 import { LIMITE_FOLLOWUPS_POR_DIA, LIMITE_FOLLOWUPS_POR_HORA, comecoDe, followupsHoje, followupsNaHora, followupsRecentes } from '@/lib/followup';
 import { conferirEnvio, estaRespondendo, liberar, type TipoEnvio } from '@/lib/guarda-envio';
 import { variantesDoNumero } from '@/lib/evolution';
-import { cumprimentosRecentes, trocarCumprimento } from '@/lib/cumprimento';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -93,8 +93,20 @@ export async function POST(req: Request, ctx: Ctx) {
       );
     }
   }
-  // o 1º balão nunca repete o cumprimento das últimas conversas, e a hora sai certa (lib/cumprimento)
-  const textoFinal = primeira ? trocarCumprimento(texto, await cumprimentosRecentes(contaId)) : texto;
+  /*
+   * Reformulação comercial (15/12): o texto sai como foi revisado. Antes o
+   * 1º balão era trocado por outro cumprimento para não parecer repetido;
+   * o documento proíbe disfarçar repetição. Repetido ou parecido demais é
+   * barrado abaixo e volta para revisão.
+   */
+  const textoFinal = texto;
+  // lead da Receita não recebe abordagem fria nem retomada enquanto a pendência dos telefones existir (teste 01)
+  if (RECEITA_TELEFONE_PENDENTE && tipo !== 'resposta' && (lead.origem === 'cnae' || lead.origem === 'cnpj')) {
+    return NextResponse.json(
+      { ok: false, erro: 'Lead da Receita: o telefone pode estar com um dígito faltando (achado de 04/12). A abordagem pelo WhatsApp está parada até isso ser resolvido.' },
+      { status: 403 },
+    );
+  }
   const barrado = await conferirEnvio({ conta: contaId, lead: idLead, texto: textoFinal, tipo });
   if (barrado) return NextResponse.json({ ok: false, erro: barrado.erro, liberaEm: barrado.liberaEm ?? null }, { status: barrado.status });
   try {
@@ -130,7 +142,6 @@ export async function POST(req: Request, ctx: Ctx) {
    * sendo um clique seu e conta como uma conversa aberta no teto do dia.
    * Depois da primeira, o texto vai inteiro, do jeito que foi escrito.
    */
-  // o 1º balão nunca repete o cumprimento das últimas conversas, e a hora sai certa (lib/cumprimento)
   const final = textoFinal;
   const partes = primeira ? partesDaMensagem(final) : [final];
   if (primeira) {
@@ -177,7 +188,13 @@ export async function POST(req: Request, ctx: Ctx) {
     }
   }
   const gravadas: MensagemConversa[] = [];
+  // se o contato responder entre os balões, o resto não sai e a resposta dele é lida primeiro (teste 29)
+  const [antes] = await db()`select coalesce(max(id), 0)::bigint as id from conversa_mensagens where conta_id = ${contaId} and lead_id = ${idLead}`;
   for (let i = 0; i < partes.length; i++) {
+    if (i > 0) {
+      const [respondeu] = await db()`select 1 as x from conversa_mensagens where conta_id = ${contaId} and lead_id = ${idLead} and autor = 'cliente' and id > ${Number(antes?.id || 0)} limit 1`;
+      if (respondeu) break;
+    }
     let enviado;
     try {
       enviado = await enviarTexto(numero, partes[i], partes.length > 1 ? tempoDigitando(partes[i], i) : 0);

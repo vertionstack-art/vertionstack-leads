@@ -9,12 +9,10 @@ import { entradaDoCopiloto, fichaDoLead } from '@/lib/copiloto-dados';
 import { LIMITE_POR_DIA, pedidosHoje, registrarUso } from '@/lib/robo';
 import { ErroIa, FALTA_CABECA, cabecaLigada } from '@/lib/cabeca';
 
-import { cumprimentosRecentes, trocarCumprimento } from '@/lib/cumprimento';
-import { aberturasRecentes, primeirasEnviadas } from '@/lib/fila';
-import { montarComAbertura, preencher, sortearAbertura, sortearMeio, type Abertura } from '@/lib/aberturas';
-import { followupsRecentes, sortearIdeiaFollowup } from '@/lib/followup';
-import { db } from '@/lib/sql';
-import { nomeParaAgenda } from '@/lib/evolution';
+import { aberturasRecentes } from '@/lib/fila';
+import { followupsRecentes } from '@/lib/followup';
+import { atualizarMemoria } from '@/lib/memoria-comercial';
+import { RECEITA_TELEFONE_PENDENTE } from '@/lib/filosofia-comercial';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -82,80 +80,46 @@ export async function POST(req: Request, ctx: Ctx) {
   const followEnviados = tarefa === 'followup' ? (await followupsRecentes(contaId, 5)).map((t) => t.slice(0, 600)) : [];
   const anteriores = [...enviadas.slice(0, 3), ...followEnviados, ...lote, ...proprias].slice(-8);
   const evitar = [typeof corpo.variacaoAnterior === 'string' ? corpo.variacaoAnterior : null, ...lista(corpo.variacoesLote, 20, 40)];
-  // com a abertura da biblioteca, os jeitos que mandam "comece com…" ou "diga quem você é" brigam com ela
-  if (tarefa === 'abordagem') evitar.push('duvida', 'curta');
-  const aberturasLote = (Array.isArray(corpo.aberturasLote) ? corpo.aberturasLote : []).map(Number).filter(Number.isFinite).slice(-40);
   /*
-   * Follow-up (lib/followup): o jeito é sorteado fora dos que o lote já usou,
-   * com a palavra da dor do ramo ("pacientes", "alunos"...). O último
-   * follow-up (o 3º) é sempre a despedida que deixa a porta aberta.
+   * Retomada (reformulação 15/12): no máximo duas, D+2 (uma ideia útil) e
+   * D+5 (encerramento educado). A biblioteca antiga de argumentos de
+   * follow-up (lib/followup-ideias) e o envio "só da biblioteca, sem IA"
+   * saíram: o documento proíbe oferta genérica como reserva.
    */
-  const numeroFollowup = Math.max(1, Math.min(3, Number(corpo.followupNumero) || 1));
-  let diasDesdeNossa: number | null = null;
-  if (tarefa === 'followup') {
-    const [u] = await db()`select max(criado_em) as em from conversa_mensagens where conta_id = ${contaId} and lead_id = ${a.lead.id} and autor = 'eu'`;
-    if (u?.em) {
-      const dia = (d: Date) => new Date(d.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) + 'T00:00:00Z').getTime();
-      diasDesdeNossa = Math.round((dia(new Date()) - dia(new Date(u.em))) / 86_400_000);
-    }
+  const numeroFollowup = Math.max(1, Math.min(2, Number(corpo.followupNumero) || 1));
+  if (corpo.soBase === true) {
+    return NextResponse.json({ ok: false, erro: 'Sem IA agora: a retomada fica para depois (não sai mensagem genérica).' }, { status: 503 });
   }
-  // a ideia vem da biblioteca (lib/followup-ideias): começo + argumento, sem repetir para o lead nem na rodada
-  const ideia =
-    tarefa === 'followup' && !pedido
-      ? await sortearIdeiaFollowup({
-          conta: contaId,
-          leadId: a.lead.id,
-          empresa: nomeParaAgenda(a.lead.name),
-          ramo: a.lead.category,
-          numero: numeroFollowup,
-          dias: diasDesdeNossa,
-          lote: lista(corpo.variacoesLote, 40, 60),
-        })
-      : null;
-  // sem IA (limite do dia, IA fora do ar): a base da biblioteca já é uma mensagem pronta
-  if (ideia && corpo.soBase === true) {
+  // a abordagem fria não sai para lead da Receita enquanto a pendência dos telefones existir
+  if ((tarefa === 'abordagem' || tarefa === 'followup') && RECEITA_TELEFONE_PENDENTE && (a.lead.origem === 'cnae' || a.lead.origem === 'cnpj')) {
     return NextResponse.json({
       ok: true,
-      resposta: { acao: 'escrever', mensagem: ideia.base, leitura: '', objetivo: '', estrategia: '', por_que: 'Mensagem da biblioteca de follow-up, sem IA.' },
-      variacao: { id: ideia.id, rotulo: ideia.id },
-      avisos: ['Saiu da biblioteca, sem passar pela IA.'],
+      tarefa,
+      resposta: {
+        acao: 'confirmar_com_voce', mensagem: '', alternativa: '', assunto: '', leitura: 'Lead da Receita.', objetivo: '', estrategia: '',
+        por_que: 'Lead da Receita: o telefone pode estar com um dígito faltando (achado de 04/12). Abordagem fria pelo WhatsApp está parada até isso ser resolvido.',
+        proximo_passo: '', precisa_confirmar: 'Confirmar o telefone da empresa por outra fonte (Google Maps, site) antes de qualquer abordagem.',
+      },
+      avisos: [],
     });
   }
-  const variacao = tarefa === 'abordagem' && !pedido
-    ? sortearVariacao(evitar)
-    : ideia
-      ? { id: ideia.id, rotulo: ideia.id, texto: ideia.instrucao }
-      : null;
+  const variacao =
+    tarefa === 'abordagem' && !pedido
+      ? sortearVariacao(evitar)
+      : tarefa === 'followup' && !pedido
+        ? numeroFollowup === 1
+          ? { id: 'retomada-d2', rotulo: 'Retomada D+2 (ideia útil)', texto: 'esta é a 1ª retomada (D+2): uma ideia útil ligada ao fato da primeira mensagem, com uma pergunta. Se não houver nada útil, acao "aguardar".' }
+          : { id: 'retomada-d5', rotulo: 'Retomada D+5 (encerramento)', texto: 'esta é a 2ª e última retomada (D+5): encerre com educação, deixando a ideia à disposição, sem pergunta e sem pressão.' }
+        : null;
 
   const site = (process.env.SITE_URL || new URL(req.url).origin).replace(/\/$/, '');
   try {
     const entrada = await entradaDoCopiloto(contaId, a.lead, { tarefa, tom, pedido, anteriores, variacao: variacao?.texto || null, nome, artigo, site });
-    /*
-     * Primeira mensagem: o cumprimento e a apresentação saem da biblioteca
-     * (lib/aberturas), sem repetir as últimas enviadas nem as do lote; a IA
-     * escreve só a pesquisa sobre a empresa e a pergunta.
-     */
-    let abertura: Abertura | null = null;
-    let aberturaPronta: { balao1: string; apresentacao: string } | null = null;
-    if (tarefa === 'abordagem' && entrada.conversa.length === 0) {
-      const meus = [entrada.cfg.nome, entrada.empresa];
-      const enviadasAntes = (await primeirasEnviadas(contaId, 40)).map((e) => ({ ...e, nome: nomeParaAgenda(e.nome) }));
-      abertura = sortearAbertura({ evitarIds: aberturasLote, enviadas: enviadasAntes, formalidade: entrada.cfg.formalidade, meus });
-      const valores = { empresa: nomeParaAgenda(a.lead.name), eu: entrada.cfg.nome, minhaEmpresa: entrada.empresa };
-      aberturaPronta = { balao1: preencher(abertura.balao1, valores), apresentacao: preencher(abertura.apresentacao, valores) };
-      entrada.aberturaPronta = { ...aberturaPronta, ...sortearMeio(a.lead.origem) };
-    }
     const r = await gerarCopiloto(entrada);
     if (r.uso) await registrarUso(contaId, a.lead.id, r.uso, `copiloto:${tarefa}`);
-    if (aberturaPronta && r.resposta) {
-      const meus = [entrada.cfg.nome, entrada.empresa];
-      if (r.resposta.mensagem) r.resposta.mensagem = montarComAbertura(aberturaPronta, r.resposta.mensagem, meus);
-      if (r.resposta.alternativa) r.resposta.alternativa = montarComAbertura(aberturaPronta, r.resposta.alternativa, meus);
-    } else if (tarefa === 'abordagem' && entrada.conversa.length === 0 && r.resposta) {
-      // sem abertura (não deveria acontecer): o 1º balão sai do banco de cumprimentos (lib/cumprimento)
-      const usados = await cumprimentosRecentes(contaId);
-      if (r.resposta.mensagem) r.resposta.mensagem = trocarCumprimento(r.resposta.mensagem, [...usados, ...anteriores], true);
-      if (r.resposta.alternativa) r.resposta.alternativa = trocarCumprimento(r.resposta.alternativa, [...usados, ...anteriores, r.resposta.mensagem], true);
+    // o que a leitura da conversa mostrou vai para a memória comercial (o robô e as outras IAs leem)
+    if (r.resposta.alteracoes_crm && Object.keys(r.resposta.alteracoes_crm).length && entrada.conversa.length) {
+      await atualizarMemoria(contaId, a.lead.id, r.resposta.alteracoes_crm, 'copiloto').catch(() => undefined);
     }
     return NextResponse.json({
       ok: true,
@@ -164,7 +128,7 @@ export async function POST(req: Request, ctx: Ctx) {
       avisos: r.avisos,
       estagio: { id: entrada.ficha.estagio, rotulo: ESTAGIOS[entrada.ficha.estagio].rotulo },
       variacao: variacao ? { id: variacao.id, rotulo: variacao.rotulo } : null,
-      abertura: abertura ? { id: abertura.id, estilo: abertura.estilo } : null,
+      abertura: null,
     });
   } catch (e) {
     const erro = e instanceof ErroIa ? e.message : 'A IA não respondeu agora. Tente de novo.';

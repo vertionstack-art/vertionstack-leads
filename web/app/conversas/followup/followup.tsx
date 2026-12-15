@@ -46,7 +46,7 @@ const base = (id: string) => `/api/conversa/${encodeURIComponent(id)}`;
 const sorteio = (min: number, max: number) => min + Math.random() * (max - min);
 /** quantos ms faltam até `iso` (no mínimo meio segundo) */
 const msAte = (iso: string) => Math.max(500, new Date(iso).getTime() - Date.now());
-const ORDEM = ['1º', '2º', '3º'];
+const ORDEM = ['1º', '2º'];
 
 /** espera `ms`, avisando o fim previsto (e null no fim); sai antes se deveParar() */
 async function aguardar(ms: number, aviso: (ate: number | null) => void, deveParar: () => boolean) {
@@ -194,16 +194,8 @@ export default function FollowUp({
         let ideia: string | null = null;
         try {
           const pedido = { tarefa: 'followup', followupNumero: item.feitos + 1, lote: loteTextos, variacoesLote: loteJeitos };
-          let j;
-          try {
-            j = await chamar(`${base(item.id)}/copiloto`, pedido);
-          } catch (e) {
-            // IA no limite ou fora do ar: manda a mensagem da biblioteca como está
-            if (e instanceof ErroChamada && (e.status === 429 || e.status >= 500)) {
-              anota(`${item.nome}: a IA não respondeu, usei a mensagem da biblioteca.`);
-              j = await chamar(`${base(item.id)}/copiloto`, { ...pedido, soBase: true });
-            } else throw e;
-          }
+          // sem IA, a retomada fica para depois: mensagem genérica da biblioteca não sai mais (reformulação 15/12)
+          const j = await chamar(`${base(item.id)}/copiloto`, pedido);
           if (j.resposta?.acao !== 'escrever' || !String(j.resposta?.mensagem || '').trim()) {
             mudar(item.id, { estado: 'pulado', motivo: j.resposta?.leitura || j.resposta?.por_que || 'A IA achou melhor não mandar agora.' });
             anota(`${item.nome}: a IA achou melhor não mandar (${j.resposta?.leitura || 'sem motivo'}). Pulei.`);
@@ -258,7 +250,7 @@ export default function FollowUp({
           <span className="text-[14px] font-bold text-zinc-700">de {limite} follow-ups hoje</span>
         </p>
         <p className="mt-2 text-[13px] text-zinc-700">
-          Entra quem recebeu mensagem sua num dia anterior e <b>nunca respondeu</b> (resposta automática do WhatsApp Business não conta). Espera entre os follow-ups de cada lead: 1 dia, depois 2, depois 4. Depois do 3º, o lead sai daqui.
+          Entra quem recebeu mensagem sua num dia anterior e <b>nunca respondeu</b> (resposta automática do WhatsApp Business não conta). No máximo duas retomadas por lead, em D+2 e D+5 contados da primeira mensagem: a 1ª traz uma ideia útil, a 2ª encerra com educação. Se não houver nada útil a dizer, a IA pula. Leads da Receita e quem tem data combinada ficam de fora.
         </p>
       </section>
 

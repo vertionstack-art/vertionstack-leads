@@ -4,6 +4,7 @@
  * automática marcada) e a ficha comercial (lib/comercial). Só roda no servidor.
  */
 
+import { eventosDoLead, memoriaDoLead, memoriaEmTexto } from './memoria-comercial';
 import type { Lead } from './db';
 import { mensagensDaConversa } from './conversa';
 import { dadosDoLead } from './conversa-contexto';
@@ -74,6 +75,8 @@ export interface FichaDoLead {
   ficha: FichaComercial;
   leitura: LeituraSite | null;
   conversa: FalaComercial[];
+  /** as mensagens mais antigas que as 60 da conversa, resumidas (todas as IAs veem o histórico inteiro) */
+  resumoAntigas: string | null;
 }
 
 export async function fichaDoLead(conta: string, lead: Lead): Promise<FichaDoLead> {
@@ -83,7 +86,11 @@ export async function fichaDoLead(conta: string, lead: Lead): Promise<FichaDoLea
     mensagensDaConversa(conta, lead.id),
   ]);
   const conversa = conversaComercial(mensagens.slice(-60), lead.origem === 'whatsapp');
-  return { ficha: fichaComercial(leadComercialDe(lead), leitura, conversa), leitura, conversa };
+  const antigas = mensagens.slice(0, -60).slice(-40);
+  const resumoAntigas = antigas.length
+    ? antigas.map((m) => `${m.autor === 'cliente' ? 'CONTATO' : m.robo ? 'ASSISTENTE' : 'LUCAS'}: ${m.texto.replace(/\s+/g, ' ').slice(0, 110)}`).join('\n')
+    : null;
+  return { ficha: fichaComercial(leadComercialDe(lead), leitura, conversa), leitura, conversa, resumoAntigas };
 }
 
 export async function entradaDoCopiloto(
@@ -91,7 +98,13 @@ export async function entradaDoCopiloto(
   lead: Lead,
   o: { tarefa: Tarefa; tom: Tom; pedido: string; anteriores: string[]; variacao: string | null; nome: string; artigo: string; site: string },
 ): Promise<EntradaCopiloto> {
-  const [t, d, f] = await Promise.all([treinoDoRobo(conta), dadosDoLead(conta, o.nome, lead, o.site, o.artigo), fichaDoLead(conta, lead)]);
+  const [t, d, f, mem, ev] = await Promise.all([
+    treinoDoRobo(conta),
+    dadosDoLead(conta, o.nome, lead, o.site, o.artigo),
+    fichaDoLead(conta, lead),
+    memoriaDoLead(conta, lead.id),
+    eventosDoLead(conta, lead.id),
+  ]);
   const v = valores(lead.proposta as CfgProposta | null);
   return {
     tarefa: o.tarefa,
@@ -116,5 +129,7 @@ export async function entradaDoCopiloto(
     proposta: d.proposta,
     valores: v && (v.entrada || v.mensalidade) ? `entrada ${brl(v.entrada)}${v.mensalidade ? `, mensalidade ${brl(v.mensalidade)}` : ', sem mensalidade'}` : null,
     links: [d.previa, d.proposta, ...linksDoPortfolio(t.cfg)].filter((x): x is string => Boolean(x)),
+    memoria: memoriaEmTexto(mem, ev),
+    resumoAnterior: f.resumoAntigas,
   };
 }

@@ -292,8 +292,9 @@ export default function Fila({
 
   /** manda o texto para o lead e diz o que aconteceu; quem chama decide o resto */
   /** "ab-<abertura>+<jeito>": qual abertura (lib/aberturas) e qual jeito saíram, para o Placar comparar */
+  // comercial 1.0 (15/12): sem biblioteca de aberturas; a marca guarda a variante A/B da pergunta
   const marcaDa = (abertura: number | null | undefined, variacao: string | null | undefined) =>
-    typeof abertura === 'number' ? `ab-${abertura}+${variacao || 'livre'}` : null;
+    typeof abertura === 'number' ? `ab-${abertura}+${variacao || 'livre'}` : `ab-v2+${variacao || 'livre'}`;
 
   async function mandar(id: string, t: string, temIa: boolean, marca: string | null = null): Promise<Resultado> {
     mudar(id, { estado: 'enviando', erro: null });
@@ -394,38 +395,28 @@ export default function Fila({
         break;
       }
       const nome = porId.get(id)?.nome || 'lead';
-      let texto = (rascunhos[id]?.texto || '').trim();
-      let temIa = Boolean(rascunhos[id]?.resposta);
-      let marca = marcaDa(rascunhos[id]?.abertura, rascunhos[id]?.variacao);
-      let tentativas = 0;
+      const texto = (rascunhos[id]?.texto || '').trim();
+      const temIa = Boolean(rascunhos[id]?.resposta);
+      const marca = marcaDa(rascunhos[id]?.abertura, rascunhos[id]?.variacao);
       let fim: Resultado | null = null;
+      /*
+       * Reformulação comercial (15/12): a fila só envia a abordagem que você
+       * já viu na tela (gerada e revisada). Sem texto, ou com a IA dizendo
+       * que falta fato verificado, o lead fica para você.
+       */
+      if (!texto) {
+        anota(`${nome}: ainda sem abordagem revisada. Gere e revise antes. Pulei.`);
+        continue;
+      }
+      if (rascunhos[id]?.resposta && rascunhos[id]?.resposta?.acao !== 'escrever') {
+        anota(`${nome}: a IA sugeriu não mandar (${rascunhos[id]?.resposta?.precisa_confirmar || rascunhos[id]?.resposta?.leitura || 'sem fato verificado'}). Pulei.`);
+        continue;
+      }
       while (!pararAuto.current) {
-        if (!texto) {
-          setPasso(`Escrevendo a abordagem para ${nome}…`);
-          const g = await gerarUma(id, tentativas > 0, lote);
-          if (!g || !g.texto.trim()) {
-            anota(`${nome}: a IA não conseguiu escrever agora. Pulei.`);
-            break;
-          }
-          if (g.acao !== 'escrever') {
-            mudar(id, { estado: 'pronto', erro: `A IA sugeriu não mandar: ${g.motivo}` });
-            anota(`${nome}: a IA sugeriu não mandar. Pulei (ficou na lista para você ver).`);
-            break;
-          }
-          texto = g.texto.trim();
-          temIa = true;
-          marca = marcaDa(g.abertura, g.variacao);
-        }
         setPasso(`Enviando para ${nome}…`);
         const r = await mandar(id, texto, temIa, marca);
         if (r.tipo === 'esperar') {
           await esperar(Math.max(500, r.ate - Date.now()) + sorteio(5_000, 25_000), 'o intervalo mínimo do servidor');
-          continue;
-        }
-        if (r.tipo === 'parecida' && tentativas < 3) {
-          tentativas++;
-          anota(`${nome}: ficou parecida com uma mensagem já enviada. Gerando outra (${tentativas} de 3)…`);
-          texto = '';
           continue;
         }
         fim = r;
@@ -439,7 +430,8 @@ export default function Fila({
         lote.textos.push(texto);
         anota(`✓ ${nome}`);
       } else if (fim.tipo === 'parecida') {
-        anota(`${nome}: continuou parecida depois de 3 tentativas. Pulei (ficou na lista).`);
+        mudar(id, { estado: 'pronto', erro: 'Ficou parecida com uma mensagem já enviada. Revise (sem disfarçar com sinônimos) ou gere outra.' });
+        anota(`${nome}: ficou parecida com uma mensagem já enviada. Segurei para você revisar.`);
       } else if (fim.tipo === 'descartada') {
         anota(`${nome}: não foi (${fim.msg}). Lead descartado.`);
       } else {
@@ -573,7 +565,7 @@ export default function Fila({
           )}
           {iaLigada && !automatico && (
             <p className="mt-1 text-[12px] font-semibold text-zinc-500">
-              &quot;Iniciar fila&quot; escreve a abordagem de cada marcado, envia e espera de 1 a 3 minutos (sorteado) antes do próximo. Só envia das 9h às 18h, todos os dias. Dá para parar a qualquer momento.
+              Primeiro gere e revise a abordagem de cada marcado (cada cartão mostra o fato, a fonte e a hipótese). &quot;Iniciar fila&quot; envia só as abordagens já revisadas, uma por vez, com espera de 1 a 3 minutos (sorteada). Só envia das 9h às 18h, todos os dias. Dá para parar a qualquer momento.
             </p>
           )}
 
@@ -675,6 +667,14 @@ export default function Fila({
                     <p className="mt-2 flex items-start gap-1.5 text-[12.5px] font-semibold text-amber-900">
                       <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" /> A IA sugere não mandar agora: {r.resposta.leitura || r.resposta.por_que}
                     </p>
+                  )}
+                  {r.resposta && (r.resposta.fato_usado || r.resposta.hipotese || r.resposta.por_que) && (
+                    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 rounded-[12px] bg-zinc-50 px-3 py-2 text-[11.5px] leading-snug text-zinc-700">
+                      {r.resposta.fato_usado && (<><dt className="font-bold">Fato</dt><dd>{r.resposta.fato_usado}</dd></>)}
+                      {r.resposta.fonte && (<><dt className="font-bold">Fonte</dt><dd>{r.resposta.fonte}</dd></>)}
+                      {r.resposta.hipotese && (<><dt className="font-bold">Hipótese</dt><dd>{r.resposta.hipotese} <span className="text-zinc-500">(não é dita ao lead)</span></dd></>)}
+                      {r.resposta.por_que && (<><dt className="font-bold">Por que esta pergunta</dt><dd>{r.resposta.por_que}</dd></>)}
+                    </dl>
                   )}
                   {r.resposta?.precisa_confirmar && (
                     <p className="mt-2 flex items-start gap-1.5 text-[12.5px] font-semibold text-amber-900">

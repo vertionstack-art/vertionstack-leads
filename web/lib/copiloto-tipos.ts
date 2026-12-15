@@ -40,6 +40,12 @@ export interface RespostaCopiloto {
   por_que: string;
   proximo_passo: string;
   precisa_confirmar: string;
+  /** reformulação 15/12: o operador vê de onde veio a mensagem (o contato só vê a mensagem) */
+  fato_usado?: string;
+  fonte?: string;
+  hipotese?: string;
+  /** o que a conversa mostrou de novo; vai para a memória comercial do lead */
+  alteracoes_crm?: Record<string, string>;
 }
 
 export const ROTULO_ACAO: Record<AcaoCopiloto, string> = {
