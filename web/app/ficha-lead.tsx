@@ -10,6 +10,7 @@ import { rotuloDoInteresse } from '@/lib/interesses';
 import EditarLeadModal from './editar-lead-modal';
 import AvaliacaoDoSite from './avaliacao-site';
 import DadosReceita from './dados-receita';
+import AcharNoMaps from './achar-no-maps';
 import type { AvaliacaoSite } from '@/lib/nota-site';
 
 /**
@@ -366,6 +367,16 @@ export default function FichaLead({
               </details>
             )}
             {lead?.cnpj ? <DadosReceita cnpj={lead.cnpj} /> : null}
+            {lead?.cnpj ? (
+              <AcharNoMaps
+                leadId={lead.id}
+                cnpj={lead.cnpj}
+                aoJuntar={() => {
+                  void carregar();
+                  aoMudar?.();
+                }}
+              />
+            ) : null}
           </div>
           <button type="button" onClick={aoFechar} aria-label="Fechar" className="rounded-full p-2 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-tinta">
             <X className="h-5 w-5" />

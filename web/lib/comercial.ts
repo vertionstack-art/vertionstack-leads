@@ -115,6 +115,8 @@ export interface LeadComercial {
   propostaAberturas: number;
   lembreteEm: string | null;
   lembreteTexto: string | null;
+  /** o que o cadastro público da empresa (CNPJ na Receita) diz: atividade, cidade, tempo de empresa */
+  receita?: string[];
 }
 
 export interface FalaComercial {
@@ -192,6 +194,7 @@ function fatosDe(l: LeadComercial, s: LeituraSite | null, conversa: FalaComercia
   if (l.chamouPrimeiro) f.push('Foi ele quem chamou a Vertion no WhatsApp (veio do Instagram, do site ou de indicação).');
   if (l.rating && l.reviews) f.push(`Google: nota ${l.rating.toFixed(1).replace('.', ',')} com ${l.reviews} avaliações.`);
   if (l.instagram) f.push('Tem Instagram.');
+  for (const r of l.receita || []) f.push(`Cadastro da empresa (CNPJ, dado público): ${r}`);
   if (l.websiteKind === 'site' && l.siteStatus === 'ok') f.push('O site está no ar e funcionando.');
   if (l.siteNota !== null && l.siteNota !== undefined) {
     f.push(

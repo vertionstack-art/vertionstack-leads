@@ -102,7 +102,9 @@ export function conferir(r: Receita, telefoneDoLead: string | null, c: ComercioG
   const mesmaCidade = Boolean(r.municipio && end.includes(sem(r.municipio)));
 
   if (formasGoogle.some((f) => fones.includes(f))) return 'mesmo telefone';
-  if ((mesmoCep || mesmoNumero) && nome >= 0.5) return 'mesmo endereço e nome';
+  // mesmo número da rua com metade do nome; só o CEP (rua inteira) pede nome mais parecido.
+  // Medido em 15/12: "Vidal de Negreiros Reforma" x bar "Seu Vidal" no mesmo CEP, outro número.
+  if ((mesmoNumero && nome >= 0.5) || (mesmoCep && nome >= 0.66)) return 'mesmo endereço e nome';
   if (mesmaCidade) {
     // nome de pessoa ou de empresa com 2+ palavras próprias: 2 de 3 batendo basta ("Danúbia Andersen Advocacia")
     const proprias = Math.max(palavras(r.nomeFantasia || '').length, palavras(r.razaoSocial || '').length);

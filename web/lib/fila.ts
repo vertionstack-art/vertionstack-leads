@@ -203,7 +203,7 @@ export async function leadsDaFila(conta: string, max = 300): Promise<ItemFila[]>
     select l.* from leads l
     where l.conta_id = ${conta} and l.status = 'novo' and not l.so_proposta
       and not exists (select 1 from conversa_mensagens m where m.conta_id = l.conta_id and m.lead_id = l.id)
-      -- lead da Receita fica fora da prospecção pelo WhatsApp enquanto a pendência dos telefones existir (15/12)
+      -- lead da Receita ficava fora enquanto RECEITA_TELEFONE_PENDENTE era true; voltou para a fila em 15/12 a pedido do Lucas
       and (${!RECEITA_TELEFONE_PENDENTE} or coalesce(l.origem, '') not in ('cnae', 'cnpj'))
     order by l.updated_at desc
     limit 1000

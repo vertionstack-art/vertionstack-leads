@@ -27,8 +27,9 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  // DuckDB (busca por CNAE na base da Receita, lib/cnae-base) é módulo nativo: fica fora do bundle
-  serverExternalPackages: ['@duckdb/node-api', '@duckdb/node-bindings'],
+  // DuckDB (busca por CNAE na base da Receita, lib/cnae-base) é módulo nativo e o puppeteer-core
+  // (Achar no Google Maps, lib/maps-navegador) abre o Chrome do PC: os dois ficam fora do bundle
+  serverExternalPackages: ['@duckdb/node-api', '@duckdb/node-bindings', 'puppeteer-core'],
   async headers() {
     return [
       {

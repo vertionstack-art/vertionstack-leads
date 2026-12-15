@@ -20,11 +20,15 @@ export const ROBO_HORA_FIM = 21;
 
 /**
  * Telefones da Receita: a base guarda 8 dígitos e o celular de 9 perdeu o
- * último (achado de 04/12/2026). Enquanto isto estiver true, nenhum lead de
- * origem Receita (cnae/cnpj) recebe abordagem fria ou retomada pelo
- * WhatsApp, mesmo com número "corrigido". Responder quem chamou continua.
+ * último (achado de 04/12/2026). Com isto true, nenhum lead de origem
+ * Receita (cnae/cnpj) recebe abordagem fria ou retomada pelo WhatsApp.
+ *
+ * Desligado em 15/12/2026 a pedido do Lucas ("quero que volte a puxar os
+ * leads cadastrados para a fila de abordagem, nós vamos abordar primeiro").
+ * O botão "Achar no Google Maps" da ficha traz o celular completo quando a
+ * empresa é achada pelo telefone.
  */
-export const RECEITA_TELEFONE_PENDENTE = true;
+export const RECEITA_TELEFONE_PENDENTE = false;
 
 /** fatos da operação que podem ser ditos (o resto o Lucas confirma) */
 export const FATOS_AUTORIZADOS = [

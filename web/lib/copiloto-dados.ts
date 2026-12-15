@@ -58,7 +58,26 @@ export function leadComercialDe(lead: Lead): LeadComercial {
     propostaAberturas: lead.propostaAberturas || 0,
     lembreteEm: lead.lembreteEm,
     lembreteTexto: lead.lembreteTexto,
+    receita: fatosDaReceita(lead.cnpj),
   };
+}
+
+/** a atividade, a cidade e o tempo de empresa do CNPJ (leads da busca por CNAE guardam como texto JSON) */
+export function fatosDaReceita(cnpj: unknown): string[] {
+  let r: Record<string, unknown> | null = null;
+  try {
+    r = typeof cnpj === 'string' ? JSON.parse(cnpj) : cnpj && typeof cnpj === 'object' ? (cnpj as Record<string, unknown>) : null;
+  } catch {
+    r = null;
+  }
+  if (!r) return [];
+  const f: string[] = [];
+  const titulo = (s: string) => s.toLowerCase().replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase());
+  if (typeof r.atividade === 'string' && r.atividade) f.push(`atividade registrada: ${r.atividade}.`);
+  if (typeof r.municipio === 'string' && r.municipio) f.push(`cidade: ${titulo(r.municipio)}${typeof r.uf === 'string' ? `/${r.uf}` : ''}.`);
+  const anos = typeof r.anosDeMercado === 'number' ? r.anosDeMercado : null;
+  if (anos !== null) f.push(anos === 0 ? 'empresa aberta há menos de 1 ano.' : `empresa aberta há ${anos} ${anos === 1 ? 'ano' : 'anos'}.`);
+  return f;
 }
 
 /** a conversa com a resposta automática do WhatsApp Business marcada (mesma regra do robô) */
@@ -130,7 +149,8 @@ export async function entradaDoCopiloto(
     valores: v && (v.entrada || v.mensalidade) ? `entrada ${brl(v.entrada)}${v.mensalidade ? `, mensalidade ${brl(v.mensalidade)}` : ', sem mensalidade'}` : null,
     links: [d.previa, d.proposta, ...linksDoPortfolio(t.cfg)].filter((x): x is string => Boolean(x)),
     memoria: memoriaEmTexto(mem, ev),
-    temFato: !['cnae', 'cnpj'].includes(lead.origem) && Boolean(lead.rating != null || (lead.reviews ?? 0) > 0 || lead.website || lead.instagram || lead.siteStatus),
+    // lead da Receita: a atividade do CNPJ é fato verificado (desde 15/12/2026, quando voltaram para a fila)
+    temFato: Boolean(lead.rating != null || (lead.reviews ?? 0) > 0 || lead.website || lead.instagram || lead.siteStatus || fatosDaReceita(lead.cnpj).length),
     resumoAnterior: f.resumoAntigas,
   };
 }
