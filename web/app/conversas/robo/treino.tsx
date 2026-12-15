@@ -42,7 +42,7 @@ interface Fala {
   autor: 'eu' | 'cliente';
   texto: string;
   /** só nas falas do robô: o que ele faria além de responder */
-  info?: { acao: string; precisa: string; motivo: string; bloqueada: boolean };
+  info?: { acao: string; precisa: string; motivo: string; bloqueada: boolean; porque?: string | null };
 }
 
 const campo = 'min-h-[44px] w-full rounded-full border border-zinc-300 bg-white px-4 text-[13.5px] outline-none transition focus:border-roxo-500 focus:ring-2 focus:ring-roxo-100';
@@ -432,7 +432,7 @@ function TestarRobo({ cfg, iaLigada, aoCorrigir }: { cfg: ConfigRobo; iaLigada: 
       const j = await r.json();
       if (!j.ok) throw new Error(j.erro || 'O robô não respondeu.');
       const d = j.decisao as { acao: string; mensagens: string[]; precisa: string; motivo: string };
-      const info = { acao: d.acao, precisa: d.precisa, motivo: d.motivo, bloqueada: Boolean(j.bloqueada) };
+      const info = { acao: d.acao, precisa: d.precisa, motivo: d.motivo, bloqueada: Boolean(j.bloqueada), porque: (j.porque as string | null) || null };
       const novas: Fala[] = d.mensagens.length
         ? d.mensagens.map((m, i) => ({ autor: 'eu' as const, texto: m, info: i === d.mensagens.length - 1 ? info : undefined }))
         : [{ autor: 'eu' as const, texto: '', info }];
@@ -501,15 +501,18 @@ function TestarRobo({ cfg, iaLigada, aoCorrigir }: { cfg: ConfigRobo; iaLigada: 
                   {f.info && (
                     <div className="mt-1 flex max-w-[88%] flex-col items-end gap-1">
                       {f.info.bloqueada && (
-                        <span className="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-800">Não sairia: tinha link ou trecho proibido</span>
+                        <span className="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-800">Não sairia: {f.info.porque || 'tinha link ou trecho proibido'}. Iria para você revisar.</span>
                       )}
-                      {f.info.acao === 'chamar_dono' && (
+                      {(f.info.acao === 'chamar_dono' || f.info.acao === 'transferir') && (
                         <span className="rounded-[12px] bg-manteiga px-2.5 py-1 text-right text-[11px] font-bold text-amber-950">
                           Te chamaria: {ROTULO_AGUARDANDO[f.info.precisa] || 'Precisa de você'}{f.info.motivo ? ` · ${f.info.motivo}` : ''}
                         </span>
                       )}
                       {f.info.acao === 'encerrar' && <span className="rounded-full bg-zinc-200 px-2.5 py-1 text-[11px] font-bold">Encerraria a conversa e desligaria</span>}
-                      {f.info.acao === 'nada' && <span className="rounded-full bg-zinc-200 px-2.5 py-1 text-[11px] font-bold">Não responderia (não precisa)</span>}
+                      {(f.info.acao === 'nada' || f.info.acao === 'aguardar') && <span className="rounded-full bg-zinc-200 px-2.5 py-1 text-[11px] font-bold">Não responderia (aguarda)</span>}
+                      {f.info.acao === 'revisar' && <span className="rounded-[12px] bg-manteiga px-2.5 py-1 text-right text-[11px] font-bold text-amber-950">Não responderia: deixaria para você revisar{f.info.motivo ? ` · ${f.info.motivo}` : ''}</span>}
+                      {f.info.acao === 'bloquear' && <span className="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-800">Bloquearia o número (pediu para parar)</span>}
+                      {f.info.acao === 'invalidar_numero' && <span className="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-800">Invalidaria o número (número errado)</span>}
                       {corrigindo !== i && f.texto && (
                         <button
                           type="button"

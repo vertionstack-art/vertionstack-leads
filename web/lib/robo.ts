@@ -23,14 +23,17 @@
 import { db } from './sql';
 import { buscarLead, atualizarLead, type Lead } from './db';
 import { registrarEvento } from './eventos';
-import { registrarMensagem, mensagensDaConversa, passosFeitos, marcarPasso } from './conversa';
+import { registrarMensagem, mensagensDaConversa } from './conversa';
 import { dadosDoLead } from './conversa-contexto';
 import { enviarTexto, evolutionLigada, marcarComoLida, variantesDoNumero } from './evolution';
 import { numeroWhatsapp } from './telefone';
 import { valores, type CfgProposta } from './financeiro';
 import { rotuloDoInteresse } from './interesses';
 import { ErroIa, cabecaLigada } from './cabeca';
-import { ajustarParaAutomatica, decidir, linksPermitidos, mensagensSeguras, montarInstrucoes, montarPedido, type Decisao, type FalaParaIa, type LeadParaIa } from './robo-cerebro';
+import { conferirMensagens, decidir, EXPLICA_BARRADO, linksPermitidos, montarInstrucoes, montarPedido, type Decisao, type FalaParaIa, type LeadParaIa } from './robo-cerebro';
+import { ROBO_HORA_FIM, ROBO_HORA_INICIO, VERSAO_COMERCIAL } from './filosofia-comercial';
+import { atualizarMemoria, eventosDoLead, memoriaDoLead, memoriaEmTexto, registrarEventoComercial } from './memoria-comercial';
+import { invalidarNumero, pediuParaNaoReceber } from './entrada';
 import { normalizarConfig, numerosParaAvisar, type ConfigRobo } from './robo-config';
 import type { Aguardando, AvisoRobo, EstadoRobo } from './robo-tipos';
 import { ehAutomatica, segundosDepois } from './automatica';
@@ -54,10 +57,13 @@ function hojeEmBrasilia(): string {
   return new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-/** o horário em que o robô responde, definido no treino (padrão 8h às 21h de Brasília) */
-function dentroDoHorario(cfg: ConfigRobo): boolean {
-  const h = new Date(Date.now() - 3 * 3600 * 1000).getUTCHours();
-  return h >= cfg.horaInicio && h < cfg.horaFim;
+/**
+ * O horário em que o robô responde: o do treino, mas nunca fora das 8h às
+ * 21h de Brasília (reformulação comercial 15/12; o treino estava até 24h).
+ */
+export function dentroDoHorario(cfg: ConfigRobo, agora = Date.now()): boolean {
+  const h = new Date(agora - 3 * 3600 * 1000).getUTCHours();
+  return h >= Math.max(cfg.horaInicio, ROBO_HORA_INICIO) && h < Math.min(cfg.horaFim, ROBO_HORA_FIM);
 }
 
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -154,11 +160,26 @@ export async function avisosAbertos(conta: string): Promise<AvisoRobo[]> {
   }));
 }
 
-async function avisar(conta: string, lead: string, tipo: string, texto: string): Promise<void> {
-  // um aviso aberto por conversa: o novo substitui o anterior
-  await sql()`update robo_avisos set resolvido_em = now() where conta_id = ${conta} and lead_id = ${lead} and resolvido_em is null`;
-  await sql()`insert into robo_avisos (conta_id, lead_id, tipo, texto) values (${conta}, ${lead}, ${tipo}, ${texto.slice(0, 300)})`;
-  await avisarNoWhatsapp(conta, lead, tipo, texto).catch((e) => console.error('[robo] aviso no WhatsApp', e instanceof Error ? e.message : e));
+/**
+ * Abre o aviso no painel e manda para o WhatsApp do sócio. Devolve se o
+ * repasse deu certo: o aviso gravado E (havendo números para avisar) pelo
+ * menos um WhatsApp enviado. Só com isso o robô confirma ao cliente que
+ * passou para o Lucas (documento, prioridade 3 e teste 13).
+ */
+async function avisar(conta: string, lead: string, tipo: string, texto: string): Promise<boolean> {
+  try {
+    // um aviso aberto por conversa: o novo substitui o anterior
+    await sql()`update robo_avisos set resolvido_em = now() where conta_id = ${conta} and lead_id = ${lead} and resolvido_em is null`;
+    await sql()`insert into robo_avisos (conta_id, lead_id, tipo, texto) values (${conta}, ${lead}, ${tipo}, ${texto.slice(0, 300)})`;
+  } catch (e) {
+    console.error('[robo] aviso no painel', e instanceof Error ? e.message : e);
+    return false;
+  }
+  const zap = await avisarNoWhatsapp(conta, lead, tipo, texto).catch((e) => {
+    console.error('[robo] aviso no WhatsApp', e instanceof Error ? e.message : e);
+    return { tentou: 1, enviados: 0 };
+  });
+  return zap.tentou === 0 || zap.enviados > 0;
 }
 
 const SITE = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://leads.vertionstack.com').replace(/\/$/, '');
@@ -169,6 +190,9 @@ const CHAMADA_DO_AVISO: Record<string, string> = {
   preco: 'quer negociar o valor',
   humano: 'precisa de alguém da equipe',
   encerrou: 'pediu para NÃO receber mais mensagens',
+  encerrado: 'teve a conversa encerrada pelo robô (sem recusa)',
+  revisar: 'precisa que você revise a conversa',
+  numero_errado: 'disse que o número não é da empresa',
 };
 
 /**
@@ -176,11 +200,11 @@ const CHAMADA_DO_AVISO: Record<string, string> = {
  * de "Avisar também no WhatsApp" (treino do robô): o sócio fica sabendo sem
  * estar no PC. Falhar aqui nunca atrapalha a conversa com o cliente.
  */
-export async function avisarNoWhatsapp(conta: string, lead: string, tipo: string, texto: string): Promise<void> {
-  if (!evolutionLigada()) return;
+export async function avisarNoWhatsapp(conta: string, lead: string, tipo: string, texto: string): Promise<{ tentou: number; enviados: number }> {
+  if (!evolutionLigada()) return { tentou: 0, enviados: 0 };
   const [c] = await sql()`select robo_config from contas where id = ${conta}`;
   const numeros = numerosParaAvisar(normalizarConfig(c?.robo_config));
-  if (!numeros.length) return;
+  if (!numeros.length) return { tentou: 0, enviados: 0 };
   const [l] = await sql()`select name, city, whatsapp, phone, telefone_tipo from leads where conta_id = ${conta} and id = ${lead}`;
   const nome = String(l?.name || 'Um lead');
   // link direto para o chat do lead no WhatsApp (pedido do Lucas, 01/12): o sócio clica e já fala com ele
@@ -192,13 +216,16 @@ export async function avisarNoWhatsapp(conta: string, lead: string, tipo: string
     zap ? `\nChamar no WhatsApp: https://wa.me/${zap.replace(/\D/g, '')}` : '',
     `${zap ? '' : '\n'}Abrir a conversa na ferramenta: ${SITE}/conversa/${encodeURIComponent(lead)}`,
   ].filter(Boolean).join('\n');
+  let enviados = 0;
   for (const n of numeros) {
     try {
       await enviarTexto(n, msg);
+      enviados++;
     } catch (e) {
       console.error('[robo] aviso para', n.slice(-4), e instanceof Error ? e.message : e);
     }
   }
+  return { tentou: numeros.length, enviados };
 }
 
 /** "Resolvi eu mesmo": o robô para de esperar e volta a responder */
@@ -253,14 +280,15 @@ export async function escritaDoDono(conta: string): Promise<string[]> {
     .map((x) => String(x.texto).replace(/\s+/g, ' '));
 }
 
-const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
 function siteDaFerramenta(): string {
   return (process.env.SITE_URL || 'https://leads.vertionstack.com').replace(/\/$/, '');
 }
 
 interface Contexto {
   lead: Lead;
+  /** o maior id de mensagem desta conversa quando o contexto foi montado (para descartar rascunho velho) */
+  ultimoId: number;
+  primeiraIntervencao: boolean;
   instrucoes: string;
   pedido: string;
   /** a conversa como foi para a IA (com as respostas automáticas marcadas) */
@@ -277,8 +305,17 @@ async function montarContexto(conta: string, leadId: string, entrega: string | n
   if (!lead) return null;
   const d = await dadosDoLead(conta, treino.cfg.nome, lead, siteDaFerramenta());
   const v = valores(lead.proposta as CfgProposta | null);
-  const mensagens = (await mensagensDaConversa(conta, leadId)).slice(-40);
-  const passos = await passosFeitos(conta, leadId);
+  // o histórico inteiro: as 40 últimas por extenso, as anteriores resumidas (todas as IAs veem a conversa toda)
+  const todas = await mensagensDaConversa(conta, leadId);
+  const mensagens = todas.slice(-40);
+  const antigas = todas.slice(0, -40);
+  const resumoAnterior = antigas.length
+    ? antigas
+        .slice(-40)
+        .map((m) => `${m.autor === 'cliente' ? 'CONTATO' : m.robo ? 'ASSISTENTE' : 'LUCAS'}: ${m.texto.replace(/\s+/g, ' ').slice(0, 110)}`)
+        .join('\n')
+    : null;
+  const memoria = memoriaEmTexto(await memoriaDoLead(conta, leadId), await eventosDoLead(conta, leadId));
   const ultimoCliente = [...mensagens].reverse().find((m) => m.autor === 'cliente');
   // a ficha comercial (estágio, fatos do site, oportunidades); sem ela o robô segue como antes
   const ficha = await fichaDoLead(conta, lead).then((f) => fichaEmTexto(f.ficha)).catch(() => null);
@@ -288,39 +325,48 @@ async function montarContexto(conta: string, leadId: string, entrega: string | n
     where conta_id = ${conta} and lead_id = ${leadId} and autor = 'cliente' and externo_id is not null and id > ${Number(respondido?.respondido_ate) || 0}
   `;
 
+  void v;
+  const origem =
+    lead.origem === 'whatsapp' ? 'chamou_primeiro' : lead.origem === 'cnae' || lead.origem === 'cnpj' ? 'receita' : lead.origem === 'manual' ? 'manual' : 'google';
   const paraIa: LeadParaIa = {
     tipo: lead.tipo,
     nome: lead.name,
     ramo: lead.category,
     cidade: lead.city,
-    problema: lead.tipo === 'pessoa' || lead.origem === 'whatsapp' ? null : d.problema,
+    origem,
+    iniciadoPor: todas[0]?.autor === 'cliente' || lead.origem === 'whatsapp' ? 'cliente' : 'lucas',
+    primeiraIntervencaoDoRobo: !todas.some((m) => m.robo),
     avaliacoes: d.avaliacoes,
     interesse: lead.interesse.map(rotuloDoInteresse),
     ideia: lead.ideia,
     previa: d.previa,
     proposta: d.proposta,
-    valores: v && (v.entrada || v.mensalidade) ? `entrada ${brl(v.entrada)}${v.mensalidade ? `, mensalidade ${brl(v.mensalidade)}` : ', sem mensalidade'}` : null,
-    chamouPrimeiro: lead.origem === 'whatsapp',
     ficha,
+    memoria,
+    resumoAnterior,
   };
+  const chamouPrimeiro = lead.origem === 'whatsapp';
   // resposta automática do WhatsApp Business (boas-vindas, menu, ausência): o robô não responde o conteúdo
   let nossaAnterior: string | null = null;
   const conversa = mensagens.map((m) => {
     // quem chamou primeiro escreveu antes de nós: isso é gente, não mensagem programada
-    const automatica = m.autor === 'cliente' && !(paraIa.chamouPrimeiro && !nossaAnterior) && ehAutomatica(m.texto, segundosDepois(m.em, nossaAnterior));
+    const automatica = m.autor === 'cliente' && !(chamouPrimeiro && !nossaAnterior) && ehAutomatica(m.texto, segundosDepois(m.em, nossaAnterior));
     if (m.autor === 'eu') nossaAnterior = m.em;
     return {
       autor: m.autor,
       texto: m.texto,
       automatica,
+      robo: m.robo,
       em: new Date(m.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }),
     };
   });
 
   return {
     lead,
+    ultimoId: todas.length ? todas[todas.length - 1].id : 0,
+    primeiraIntervencao: paraIa.primeiraIntervencaoDoRobo,
     instrucoes: montarInstrucoes(treino.cfg, treino.empresa, treino.oferta, await escritaDoDono(conta)),
-    pedido: montarPedido(paraIa, conversa, passos, entrega),
+    pedido: montarPedido(paraIa, conversa, entrega),
     conversa,
     links: linksPermitidos(paraIa, treino.cfg, entrega),
     ultimoClienteId: ultimoCliente?.id || 0,
@@ -404,6 +450,11 @@ export async function responderSePrecisar(conta: string, leadId: string, gatilho
     if (!ctx) return { feito: 'pulou', motivo: 'lead não existe' };
     if (ctx.ultimoAutor !== 'cliente') return { feito: 'pulou', motivo: 'última mensagem não é do cliente' };
     if (ctx.ultimoClienteId <= Number(estado.respondido_ate)) return { feito: 'pulou', motivo: 'já respondido' };
+    // resposta automática de empresa não é conversa: silêncio, sem gastar IA e sem contar como resposta humana (teste 07)
+    if (ctx.conversa[ctx.conversa.length - 1]?.automatica) {
+      await marcarRespondido(conta, leadId, ctx.ultimoClienteId, false);
+      return { feito: 'nada', mensagem: null };
+    }
 
     if (Number(estado.hoje) >= MAX_POR_CONVERSA) {
       await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', 'Conversa longa hoje: o robô parou de responder para você assumir.');
@@ -459,18 +510,98 @@ export async function registrarUso(
   `;
 }
 
+/** depois que a IA respondeu: ainda vale mandar? (mensagem nova, alguém assumiu, robô pausado) */
+async function aindaVale(conta: string, leadId: string, ctx: Contexto, entrega: boolean): Promise<string | null> {
+  const [ult] = await sql()`select max(id)::bigint as id from conversa_mensagens where conta_id = ${conta} and lead_id = ${leadId}`;
+  if (Number(ult?.id || 0) > ctx.ultimoId) return 'chegou mensagem nova enquanto o robô escrevia';
+  const [rc] = await sql()`select ligado, aguardando from robo_conversas where conta_id = ${conta} and lead_id = ${leadId}`;
+  if (!rc?.ligado) return 'o robô foi pausado nesta conversa';
+  if (rc.aguardando && !entrega) return 'a conversa está com você';
+  const [bloq] = await sql()`
+    select 1 as x from zap_ignorados z join leads l on l.conta_id = z.conta_id and l.id = ${leadId}
+    where z.conta_id = ${conta} and z.numero in (regexp_replace(coalesce(l.whatsapp, ''), '[^0-9]', '', 'g'), regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'))
+    limit 1
+  `;
+  if (bloq) return 'o número está bloqueado';
+  return null;
+}
+
+/** manda os balões um por um; se o contato responder no meio, o resto não sai (teste 29) */
+async function mandarBaloes(conta: string, leadId: string, numero: string, baloes: string[], ultimoId: number): Promise<string[]> {
+  const enviados: string[] = [];
+  let limite = ultimoId;
+  for (const [i, texto] of baloes.entries()) {
+    if (i > 0) {
+      const [novo] = await sql()`select 1 as x from conversa_mensagens where conta_id = ${conta} and lead_id = ${leadId} and autor = 'cliente' and id > ${limite} limit 1`;
+      if (novo) break;
+    }
+    // "digitando..." proporcional ao tamanho; o segundo balão vem logo depois, como quem continua digitando
+    const digitando = Math.min(7000, (i === 0 ? 1500 : 900) + texto.length * 45 + Math.random() * 800);
+    const enviado = await enviarTexto(numero, texto, digitando);
+    const r = await registrarMensagem(conta, leadId, 'eu', texto, null, enviado.id, true);
+    if (typeof r === 'object' && r?.id) limite = Math.max(limite, Number(r.id));
+    enviados.push(texto);
+  }
+  return enviados;
+}
+
+/** grava na memória comercial o que a IA entendeu, e os eventos do funil que isso gera */
+async function guardarEntendimento(conta: string, leadId: string, d: Decisao, chave: string): Promise<void> {
+  const antes = await memoriaDoLead(conta, leadId);
+  const depois = await atualizarMemoria(conta, leadId, d.alteracoesCrm, 'robo');
+  if (depois.dor_confirmada && depois.dor_confirmada !== antes.dor_confirmada) {
+    await registrarEventoComercial(conta, leadId, 'problema_confirmado', depois.dor_confirmada, 'robo', `dor:${chave}`);
+  }
+  if (depois.data_combinada && depois.data_combinada !== antes.data_combinada) {
+    await registrarEventoComercial(conta, leadId, 'data_combinada', depois.data_combinada, 'robo', `data:${chave}`);
+  }
+}
+
+const FALA_SEM_CONFIRMACAO = 'Essa parte é com o Lucas. Você pode falar com ele por aqui mesmo.';
+
 async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | null): Promise<Resultado> {
   const leadId = ctx.lead.id;
+  const chave = `${leadId}:${ctx.ultimoId}`;
   let d: Decisao;
   try {
     const inicio = Date.now();
     const r = await decidir(ctx.instrucoes, ctx.pedido, Boolean(entrega));
-    d = ajustarParaAutomatica(r.decisao, ctx.conversa);
-    await registrarUso(conta, leadId, { ...r, ms: Date.now() - inicio }, 'robo');
+    d = r.decisao;
+    await registrarUso(conta, leadId, { ...r, ms: Date.now() - inicio }, `robo ${VERSAO_COMERCIAL.split(' ')[0]}`);
   } catch (e) {
+    // a cabeça já tenta a IA reserva; se as duas falham, vai para revisão (nunca uma oferta genérica)
     const motivo = e instanceof ErroIa ? e.message : 'A IA falhou.';
     await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', `O robô não conseguiu responder: ${motivo} Responda você ou clique em "Responder agora".`);
     return { feito: 'erro', motivo };
+  }
+
+  // a IA demorou: se chegou mensagem nova, alguém assumiu ou o número foi bloqueado, o rascunho vai fora (teste 14)
+  const velho = await aindaVale(conta, leadId, ctx, Boolean(entrega));
+  if (velho) return { feito: 'pulou', motivo: `rascunho descartado: ${velho}` };
+
+  await guardarEntendimento(conta, leadId, d, chave).catch((e) => console.error('[robo] memória', e));
+
+  // ações sem mensagem, que valem mesmo sem número de WhatsApp
+  if (d.acao === 'bloquear') {
+    await pediuParaNaoReceber(conta, leadId);
+    await registrarEventoComercial(conta, leadId, 'recusa', d.motivo || d.leitura, 'robo', `recusa:${chave}`);
+    await marcarRespondido(conta, leadId, ctx.ultimoClienteId, false);
+    return { feito: 'encerrou', mensagem: null };
+  }
+  if (d.acao === 'invalidar_numero') {
+    await invalidarNumero(conta, leadId, 'Robô');
+    await registrarEventoComercial(conta, leadId, 'numero_errado', d.motivo || d.leitura, 'robo', `numero:${chave}`);
+    await marcarRespondido(conta, leadId, ctx.ultimoClienteId, false);
+    return { feito: 'encerrou', mensagem: null };
+  }
+  if (d.acao === 'aguardar') {
+    await marcarRespondido(conta, leadId, ctx.ultimoClienteId, false);
+    return { feito: 'nada', mensagem: null };
+  }
+  if (d.acao === 'revisar') {
+    await registrarEventoComercial(conta, leadId, 'revisao', d.motivo || d.leitura, 'robo', `revisao:${chave}`);
+    await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', `Revisar: ${d.motivo || d.leitura}`.slice(0, 300));
+    return { feito: 'chamou', mensagem: null };
   }
 
   const numero = ctx.lead.whatsapp || (ctx.lead.telefoneTipo === 'fixo' ? null : numeroWhatsapp(ctx.lead.phone));
@@ -478,49 +609,77 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
   // os dois tiques azuis antes de responder, como gente; se falhar, segue
   await marcarComoLida(numero, ctx.naoLidas).catch(() => undefined);
 
-  if (d.acao === 'nada') {
-    await marcarRespondido(conta, leadId, ctx.ultimoClienteId, false);
-    return { feito: 'nada', mensagem: null };
-  }
+  /** confere os balões (links, promessa, identidade, uma pergunta, apresentação na primeira fala) */
+  const conferir = (msgs: string[], primeira: boolean) => {
+    const r = conferirMensagens(msgs, ctx.links, { primeiraIntervencao: primeira });
+    if (!r.ok) return { ok: false as const, motivo: EXPLICA_BARRADO[r.motivo] };
+    // número que não está em lugar nenhum dos dados (ex.: somou entrada com mensalidade)
+    const inventados = numerosInventados(r.baloes.join(' '), `${ctx.instrucoes} ${ctx.pedido}`);
+    if (inventados.length) return { ok: false as const, motivo: `citava ${inventados.join(', ')}, que não está nos dados` };
+    return { ok: true as const, baloes: r.baloes };
+  };
 
-  const baloes = mensagensSeguras(d.mensagens, ctx.links);
-  if (!baloes) {
-    // a IA escreveu algo que não pode sair (link inventado, marcador): a pessoa decide
-    await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', `O robô não mandou a resposta porque ela tinha um link ou trecho que ele não pode usar. ${d.motivo || d.leitura}`.trim());
-    return { feito: 'chamou', mensagem: null };
-  }
-  // número que não está em lugar nenhum dos dados (ex.: somou entrada com mensalidade): o robô não envia sozinho
-  const inventados = numerosInventados(baloes.join(' '), `${ctx.instrucoes} ${ctx.pedido}`);
-  if (inventados.length) {
-    await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', `O robô não mandou a resposta porque citou ${inventados.join(', ')}, que não está nos dados. Responda você: "${baloes.join(' ').slice(0, 160)}"`);
-    return { feito: 'chamou', mensagem: null };
-  }
-
-  const passo = d.passo || null;
-  for (const [i, texto] of baloes.entries()) {
-    // "digitando..." proporcional ao tamanho; o segundo balão vem logo depois, como quem continua digitando
-    const digitando = Math.min(7000, (i === 0 ? 1500 : 900) + texto.length * 45 + Math.random() * 800);
-    const enviado = await enviarTexto(numero, texto, digitando);
-    await registrarMensagem(conta, leadId, 'eu', texto, i === 0 ? passo : null, enviado.id, true);
-  }
-  const tudo = baloes.join(' ');
-  if (passo) await marcarPasso(conta, leadId, passo, true);
-  await registrarEvento(conta, leadId, 'whatsapp', `Robô respondeu: “${tudo.replace(/\s+/g, ' ').slice(0, 160)}”`, 'Robô');
-  await marcarRespondido(conta, leadId, ctx.ultimoClienteId, true);
-
-  if (d.acao === 'chamar_dono') {
+  if (d.acao === 'transferir') {
     const tipo = (d.precisa || 'humano') as Aguardando;
+    const motivoTexto = (d.motivo || d.leitura || 'O contato precisa de você.').slice(0, 300);
+    // 1) o que for seguro responder antes (opcional)
+    let ditos: string[] = [];
+    if (d.mensagens.length) {
+      const antes = conferir(d.mensagens, ctx.primeiraIntervencao);
+      if (antes.ok) ditos = await mandarBaloes(conta, leadId, numero, antes.baloes, ctx.ultimoId);
+    }
+    // 2) o repasse de verdade: aviso no painel + WhatsApp do sócio, e o robô pausa (só volta com você)
     await sql()`
-      update robo_conversas set aguardando = ${tipo}, aguardando_motivo = ${(d.motivo || d.leitura).slice(0, 300)}, aguardando_desde = now()
+      update robo_conversas set aguardando = ${tipo}, aguardando_motivo = ${motivoTexto}, aguardando_desde = now()
       where conta_id = ${conta} and lead_id = ${leadId}
     `;
-    await avisar(conta, leadId, tipo, d.motivo || d.leitura);
+    await atualizarMemoria(conta, leadId, { motivo_transferencia: d.motivoTransferencia || 'duvida', proxima_acao: d.alteracoesCrm.proxima_acao || motivoTexto }, 'robo').catch(() => undefined);
+    const deuCerto = await avisar(conta, leadId, tipo, motivoTexto);
+    await registrarEventoComercial(conta, leadId, deuCerto ? 'transferencia' : 'transferencia_falhou', `${d.motivoTransferencia}: ${motivoTexto}`, 'robo', `transf:${chave}`);
+    if (d.motivoTransferencia === 'previa') await registrarEventoComercial(conta, leadId, 'previa_solicitada', motivoTexto, 'robo', `previa:${chave}`);
+    // 3) só confirma o repasse se ele deu certo (teste 13); sem confirmação, a frase neutra do documento
+    const primeiraAinda = ctx.primeiraIntervencao && !ditos.length;
+    let fala: string[] = [];
+    if (deuCerto && d.mensagemAposSucesso) {
+      const c = conferir([d.mensagemAposSucesso], primeiraAinda);
+      if (c.ok) fala = c.baloes;
+    }
+    if (!fala.length && !ditos.length) {
+      fala = primeiraAinda ? ['Oi! Sou o assistente virtual da Vertion Stack.', FALA_SEM_CONFIRMACAO] : [FALA_SEM_CONFIRMACAO];
+    }
+    const enviados = fala.length ? await mandarBaloes(conta, leadId, numero, fala, ctx.ultimoId) : [];
+    const tudo = [...ditos, ...enviados].join(' ');
+    if (tudo) await registrarEvento(conta, leadId, 'whatsapp', `Robô respondeu: “${tudo.replace(/\s+/g, ' ').slice(0, 160)}”`, 'Robô');
+    await marcarRespondido(conta, leadId, ctx.ultimoClienteId, Boolean(tudo));
     if (ctx.lead.status === 'contatado') await atualizarLead(conta, leadId, { status: 'negociando' }, 'Robô');
-    return { feito: 'chamou', mensagem: tudo };
+    return { feito: 'chamou', mensagem: tudo || null };
   }
+
+  // responder ou encerrar
+  const ok = conferir(d.mensagens, ctx.primeiraIntervencao);
+  if (!ok.ok) {
+    if (d.acao === 'encerrar' && !d.mensagens.length) {
+      await sql()`update robo_conversas set ligado = false, pausado_motivo = 'conversa encerrada' where conta_id = ${conta} and lead_id = ${leadId}`;
+      await marcarRespondido(conta, leadId, ctx.ultimoClienteId, false);
+      return { feito: 'encerrou', mensagem: null };
+    }
+    await registrarEventoComercial(conta, leadId, 'revisao', `resposta barrada: ${ok.motivo}`, 'robo', `barrada:${chave}`);
+    await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', `O robô não mandou a resposta porque ela ${ok.motivo}. Rascunho: "${d.mensagens.join(' ').slice(0, 160)}"`);
+    return { feito: 'chamou', mensagem: null };
+  }
+
+  const enviados = await mandarBaloes(conta, leadId, numero, ok.baloes, ctx.ultimoId);
+  const tudo = enviados.join(' ');
+  await registrarEvento(conta, leadId, 'whatsapp', `Robô respondeu: “${tudo.replace(/\s+/g, ' ').slice(0, 160)}”`, 'Robô');
+  await marcarRespondido(conta, leadId, ctx.ultimoClienteId, true);
+  if (entrega && d.alteracoesCrm && /https?:\/\//.test(entrega) && ctx.links.some((l) => tudo.includes(l))) {
+    await registrarEventoComercial(conta, leadId, 'previa_enviada', entrega.slice(0, 200), 'robo', `entrega:${chave}`);
+  }
+
   if (d.acao === 'encerrar') {
-    await sql()`update robo_conversas set ligado = false, pausado_motivo = 'o cliente pediu para parar' where conta_id = ${conta} and lead_id = ${leadId}`;
-    await avisar(conta, leadId, 'encerrou', d.motivo || 'O cliente pediu para parar. O robô agradeceu e desligou nesta conversa.');
+    // encerrar não é perda nem recusa: o robô se despede e sai da conversa (o Lucas decide o status)
+    await sql()`update robo_conversas set ligado = false, pausado_motivo = 'conversa encerrada' where conta_id = ${conta} and lead_id = ${leadId}`;
+    await avisar(conta, leadId, 'encerrado', d.motivo || 'O robô encerrou a conversa com educação.');
     return { feito: 'encerrou', mensagem: tudo };
   }
   return { feito: 'respondeu', mensagem: tudo };

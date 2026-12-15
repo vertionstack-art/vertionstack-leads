@@ -20,7 +20,40 @@
 import { timingSafeEqual } from 'node:crypto';
 
 export function evolutionLigada(): boolean {
+  if (whatsappSimulado()) return true;
   return Boolean(process.env.EVOLUTION_URL && process.env.EVOLUTION_API_KEY && process.env.EVOLUTION_INSTANCIA);
+}
+
+/*
+ * Simulador para os testes de aceitação (15/12/2026): com
+ * WHATSAPP_SIMULADO=1 e fora da produção, nada sai para o WhatsApp. Cada
+ * chamada fica anotada em globalThis.__whatsappSimulado para o teste
+ * conferir. WHATSAPP_SIMULADO_FALHA=<número> faz o envio para aquele número
+ * falhar (testa o aviso que não chega).
+ */
+export interface ChamadaSimulada {
+  metodo: string;
+  caminho: string;
+  corpo: unknown;
+}
+
+export function whatsappSimulado(): boolean {
+  return process.env.WHATSAPP_SIMULADO === '1' && process.env.NODE_ENV !== 'production';
+}
+
+export function saidaSimulada(): ChamadaSimulada[] {
+  const g = globalThis as unknown as { __whatsappSimulado?: ChamadaSimulada[] };
+  return (g.__whatsappSimulado ||= []);
+}
+
+function simular<T>(metodo: string, caminho: string, corpo: unknown): T {
+  const lista = saidaSimulada();
+  const numero = String((corpo as { number?: string } | null)?.number || '');
+  const falha = (process.env.WHATSAPP_SIMULADO_FALHA || '').replace(/\D/g, '');
+  if (falha && numero && numero.endsWith(falha)) throw new ErroEvolution('Falha simulada no envio.', 502);
+  lista.push({ metodo, caminho, corpo });
+  if (caminho.includes('/chat/whatsappNumbers')) return [] as unknown as T;
+  return { key: { id: `sim-${lista.length}` } } as unknown as T;
 }
 
 function base(): string {
@@ -38,6 +71,7 @@ export class ErroEvolution extends Error {
 }
 
 async function chamar<T>(metodo: 'GET' | 'POST' | 'DELETE', caminho: string, corpo?: unknown): Promise<T> {
+  if (whatsappSimulado()) return simular<T>(metodo, caminho, corpo);
   if (!evolutionLigada()) throw new ErroEvolution('O WhatsApp ainda não foi ligado (falta configurar a Evolution API na Vercel).', 503);
   let r: Response;
   try {

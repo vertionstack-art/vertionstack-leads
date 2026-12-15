@@ -46,3 +46,26 @@ export function pediuParaParar(texto: string): boolean {
   if (!t || t.length > 400) return false;
   return PEDIDOS.some((r) => r.test(t));
 }
+
+/**
+ * Número errado (15/12/2026, reformulação comercial): a pessoa diz que o
+ * número não é da empresa. O contato é invalidado na hora, sem pedir outro
+ * telefone e sem nova mensagem. Também é apertado de propósito: "errei o
+ * número do pedido" não é isto.
+ */
+const NUMERO_ERRADO: RegExp[] = [
+  /\b(numero|telefone|contato|whats(app)?|zap)\s+(errado|equivocado)\b/,
+  /\b(esse|este|aqui|o)\s+(numero|telefone|whats(app)?|contato)\s+nao\s+(e|eh|pertence)\s+(d[aoe]|mais d[aoe])\b/,
+  /\bnao\s+(e|eh)\s+(aqui|daqui)\b.{0,40}\b(empresa|clinica|loja|escritorio|consultorio|restaurante|numero|casa|particular)\b/,
+  /\bnao\s+(conheco|conhecemos|sei que empresa)\b.{0,30}\b(empresa|essa|esse|isso)\b/,
+  /^(foi\s+)?engano[\s.!]*$/,
+  /\b(mensagem|numero)\s+(foi\s+)?(por\s+)?engano\b/,
+  /\b(voce|vc|voces|vcs)\s+(errou|erraram)\s+(o\s+)?numero\b/,
+  /\bwrong number\b/,
+];
+
+export function disseNumeroErrado(texto: string): boolean {
+  const t = normalizar(String(texto || ''));
+  if (!t || t.length > 300) return false;
+  return NUMERO_ERRADO.some((r) => r.test(t));
+}

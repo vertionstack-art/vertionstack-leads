@@ -99,6 +99,19 @@ export async function pediuParaNaoReceber(conta: string, leadId: string): Promis
   await registrarEvento(conta, leadId, 'nota', 'Pediu para não receber mais: o número não recebe mais nada da ferramenta', 'WhatsApp');
 }
 
+/**
+ * Número errado (15/12/2026, reformulação comercial): a pessoa disse que o
+ * número não é da empresa. Invalida na hora, sem pedir outro telefone e sem
+ * mensagem: o número nunca mais recebe nada, o robô desliga e o lead sai da
+ * fila e do follow-up (descartado, motivo "número errado / sem WhatsApp").
+ */
+export async function invalidarNumero(conta: string, leadId: string, quem = 'WhatsApp'): Promise<void> {
+  if (!(await gravarIgnorado(conta, leadId))) return;
+  await db()`update robo_conversas set ligado = false, pausado_motivo = 'número errado' where conta_id = ${conta} and lead_id = ${leadId}`;
+  await db()`update leads set status = 'descartado', motivo_perda = coalesce(motivo_perda, 'sem_whatsapp'), updated_at = now() where conta_id = ${conta} and id = ${leadId} and status <> 'fechado'`;
+  await registrarEvento(conta, leadId, 'nota', 'Disse que o número não é da empresa: contato invalidado, nada mais sai para ele', quem);
+}
+
 /** grava todas as formas do número do lead em zap_ignorados (com e sem 55, com e sem o 9) */
 async function gravarIgnorado(conta: string, leadId: string): Promise<boolean> {
   const [l] = await db()`select whatsapp, phone from leads where conta_id = ${conta} and id = ${leadId}`;

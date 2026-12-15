@@ -222,9 +222,8 @@ for (const c of ROBO) {
   const lead = { ...LEAD_BASE, ...c.lead } as LeadComercial;
   const ficha = fichaComercial(lead, null, c.conversa, agora);
   const pedido = montarPedido(
-    { tipo: lead.tipo, nome: lead.nome, ramo: lead.ramo, cidade: lead.cidade, problema: null, avaliacoes: null, interesse: [], ideia: null, previa: null, proposta: lead.temProposta ? 'https://leads.vertionstack.com/p/abc' : null, valores: c.valores || null, chamouPrimeiro: lead.chamouPrimeiro, ficha: fichaEmTexto(ficha) },
+    { tipo: lead.tipo, nome: lead.nome, ramo: lead.ramo, cidade: lead.cidade, origem: lead.chamouPrimeiro ? 'chamou_primeiro' : 'google', iniciadoPor: lead.chamouPrimeiro ? 'cliente' : 'lucas', primeiraIntervencaoDoRobo: true, avaliacoes: null, interesse: [], ideia: null, previa: null, proposta: lead.temProposta ? 'https://leads.vertionstack.com/p/abc' : null, ficha: fichaEmTexto(ficha) },
     c.conversa.map((m) => ({ autor: m.autor, texto: m.texto })),
-    [],
     null,
   );
   const t0 = Date.now();

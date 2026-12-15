@@ -6,8 +6,9 @@ import { contaDaConversa, leadPeloNumero, registrarMensagem } from '@/lib/conver
 import { lerMensagemRecebida, segredoDoWebhookConfere, variantesDoNumero } from '@/lib/evolution';
 import { aoMandarPorContaPropria, responderSePrecisar } from '@/lib/robo';
 import { aquecerIaLocal } from '@/lib/ia-local';
-import { leadDeQuemChamou, pediuParaNaoReceber } from '@/lib/entrada';
-import { pediuParaParar } from '@/lib/opt-out';
+import { invalidarNumero, leadDeQuemChamou, pediuParaNaoReceber } from '@/lib/entrada';
+import { disseNumeroErrado, pediuParaParar } from '@/lib/opt-out';
+import { registrarEventoComercial } from '@/lib/memoria-comercial';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -52,7 +53,14 @@ export async function POST(req: Request) {
     // pediu para parar: nada mais sai para ele, e o robô nem responde (lib/opt-out)
     if (pediuParaParar(msg.texto)) {
       await pediuParaNaoReceber(conta, lead);
+      await registrarEventoComercial(conta, lead, 'recusa', msg.texto.slice(0, 200), 'webhook', `recusa:${r.id}`).catch(() => false);
       return NextResponse.json({ ok: true, optOut: true });
+    }
+    // "esse número não é da clínica": invalida na hora, sem mensagem e sem pedir outro telefone (reformulação 15/12)
+    if (disseNumeroErrado(msg.texto)) {
+      await invalidarNumero(conta, lead);
+      await registrarEventoComercial(conta, lead, 'numero_errado', msg.texto.slice(0, 200), 'webhook', `numero_errado:${r.id}`).catch(() => false);
+      return NextResponse.json({ ok: true, numeroErrado: true });
     }
     const gatilho = r.id;
     // a IA do PC carrega na placa enquanto o robô espera o cliente terminar de digitar

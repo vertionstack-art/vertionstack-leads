@@ -3,7 +3,7 @@ import { exigirSessao, origemConfere, recusarOrigem } from '@/lib/auth';
 import { estourou } from '@/lib/limite';
 import { podeUsarConversa } from '@/lib/conversa-contexto';
 import { normalizarConfig } from '@/lib/robo-config';
-import { ajustarParaAutomatica, decidir, linksPermitidos, mensagensSeguras, montarInstrucoes, montarPedido, type FalaParaIa, type LeadParaIa } from '@/lib/robo-cerebro';
+import { conferirMensagens, decidir, EXPLICA_BARRADO, linksPermitidos, montarInstrucoes, montarPedido, type FalaParaIa, type LeadParaIa } from '@/lib/robo-cerebro';
 import { escritaDoDono, LIMITE_POR_DIA, pedidosHoje, registrarUso, treinoDoRobo } from '@/lib/robo';
 import { ErroIa, FALTA_CABECA, cabecaLigada } from '@/lib/cabeca';
 import { ehAutomatica } from '@/lib/automatica';
@@ -45,13 +45,16 @@ export async function POST(req: Request) {
     nome: String(l.nome || 'Barbearia do Zé').slice(0, 120),
     ramo: String(l.ramo || '').slice(0, 80) || null,
     cidade: String(l.cidade || '').slice(0, 80) || null,
-    problema: l.tipo === 'pessoa' ? null : 'vocês ainda não têm site',
+    origem: 'google',
+    iniciadoPor: 'lucas',
+    primeiraIntervencaoDoRobo: true,
     avaliacoes: null,
     interesse: [],
     ideia: null,
     previa: l.previa ? `${site}/s/exemplo/previa-de-teste` : null,
     proposta: l.proposta ? `${site}/p/exemplo/proposta-de-teste` : null,
-    valores: l.proposta ? 'entrada R$ 590,00, mensalidade R$ 60,00 (valores de exemplo do teste)' : null,
+    // ficha de teste: um fato verificado de exemplo, para o robô ter de onde partir
+    ficha: l.tipo === 'pessoa' ? null : '<ficha_comercial>\nFato verificado (exemplo do teste): o link do perfil no Google abre o Instagram.\n</ficha_comercial>',
   };
   const conversa: FalaParaIa[] = (Array.isArray(corpo.conversa) ? corpo.conversa : [])
     .slice(-30)
@@ -59,19 +62,25 @@ export async function POST(req: Request) {
       const autor = m?.autor === 'cliente' ? ('cliente' as const) : ('eu' as const);
       const texto = String(m?.texto || '').slice(0, 2500);
       // no teste não há horário: reconhece a automática só pelo texto (cole a boas-vindas do cliente para testar)
-      return { autor, texto, automatica: autor === 'cliente' && ehAutomatica(texto, null) };
+      // no teste, o que é "eu" é o próprio robô (assistente)
+      return { autor, texto, automatica: autor === 'cliente' && ehAutomatica(texto, null), robo: autor === 'eu' };
     })
     .filter((m) => m.texto.trim());
+  lead.primeiraIntervencaoDoRobo = !conversa.some((m) => m.autor === 'eu');
   if (!conversa.length || conversa[conversa.length - 1].autor !== 'cliente') {
     return NextResponse.json({ ok: false, erro: 'Escreva a mensagem do cliente para o robô responder.' }, { status: 400 });
   }
 
   try {
-    const r = await decidir(montarInstrucoes(cfg, salvo.empresa, salvo.oferta, await escritaDoDono(conta)), montarPedido(lead, conversa, [], null), false);
-    r.decisao = ajustarParaAutomatica(r.decisao, conversa);
+    // resposta automática de empresa: o robô fica calado, como na conversa de verdade
+    if (conversa[conversa.length - 1].automatica) {
+      return NextResponse.json({ ok: true, decisao: { acao: 'aguardar', mensagens: [], leitura: 'Resposta automática de empresa: o robô não responde.', motivo: '' }, bloqueada: false });
+    }
+    const r = await decidir(montarInstrucoes(cfg, salvo.empresa, salvo.oferta, await escritaDoDono(conta)), montarPedido(lead, conversa, null), false);
     await registrarUso(conta, 'teste', r);
-    const seguras = r.decisao.acao === 'nada' ? [] : mensagensSeguras(r.decisao.mensagens, linksPermitidos(lead, cfg, null));
-    return NextResponse.json({ ok: true, decisao: r.decisao, bloqueada: seguras === null });
+    const fala = r.decisao.acao === 'transferir' ? [...r.decisao.mensagens, r.decisao.mensagemAposSucesso].filter(Boolean) : r.decisao.mensagens;
+    const c = fala.length ? conferirMensagens(fala.slice(0, 2), linksPermitidos(lead, cfg, null), { primeiraIntervencao: lead.primeiraIntervencaoDoRobo }) : null;
+    return NextResponse.json({ ok: true, decisao: { ...r.decisao, mensagens: fala }, bloqueada: c ? !c.ok : false, porque: c && !c.ok ? EXPLICA_BARRADO[c.motivo] : null });
   } catch (e) {
     const erro = e instanceof ErroIa ? e.message : 'A IA não respondeu agora.';
     return NextResponse.json({ ok: false, erro }, { status: 502 });
