@@ -169,7 +169,7 @@ export default function Fila({
   const bloqueio = !whatsappLigado
     ? 'O WhatsApp da Vertion não está conectado. Conecte em Conversas → Conectar WhatsApp.'
     : foraDaJanela
-      ? 'Fora do horário de envio. A fila envia das 9h às 18h, em dia útil (horário de Brasília).'
+      ? 'Fora do horário de envio. A fila envia das 9h às 18h (horário de Brasília).'
       : restam === 0
       ? `Você já abriu ${limite} conversas hoje. Esse é o limite para proteger o número; amanhã libera de novo.`
       : null;
@@ -573,7 +573,7 @@ export default function Fila({
           )}
           {iaLigada && !automatico && (
             <p className="mt-1 text-[12px] font-semibold text-zinc-500">
-              &quot;Iniciar fila&quot; escreve a abordagem de cada marcado, envia e espera de 1 a 3 minutos (sorteado) antes do próximo. Só envia das 9h às 18h, em dia útil. Dá para parar a qualquer momento.
+              &quot;Iniciar fila&quot; escreve a abordagem de cada marcado, envia e espera de 1 a 3 minutos (sorteado) antes do próximo. Só envia das 9h às 18h, todos os dias. Dá para parar a qualquer momento.
             </p>
           )}
 

@@ -35,7 +35,7 @@ export default async function PaginaFollowup() {
       cor="manteiga"
       icone={<Repeat aria-hidden className="h-6 w-6" strokeWidth={2} />}
       titulo="Follow-up"
-      subtitulo={`Quem recebeu a sua mensagem e não respondeu (2 dias depois, e o último 5 dias depois). Clique em "Iniciar follow-up": a IA escreve um diferente para cada um e manda um por vez, das 9h às 18h em dia útil. Até ${MAX_FOLLOWUPS} por lead.`}
+      subtitulo={`Quem recebeu a sua mensagem e não respondeu (2 dias depois, e o último 5 dias depois). Clique em "Iniciar follow-up": a IA escreve um diferente para cada um e manda um por vez, das 9h às 18h, todos os dias. Até ${MAX_FOLLOWUPS} por lead.`}
       acoes={
         <Link href="/conversas" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-zinc-200 px-4 text-[13px] font-bold transition-colors hover:border-zinc-400">
           <ArrowLeft aria-hidden className="h-4 w-4" /> Conversas

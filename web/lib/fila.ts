@@ -39,14 +39,15 @@ export function sortearIntervaloMs(): number {
 }
 
 /**
- * Hora de mandar: segunda a sexta, das 9h às 18h de Brasília. Mensagem de
- * vendedor fora do expediente é a que mais vira denúncia.
+ * Hora de mandar: todo dia, das 9h às 18h de Brasília. Mensagem de vendedor
+ * de madrugada ou à noite é a que mais vira denúncia. Até 05/12/2026 era só
+ * de segunda a sexta; o Lucas liberou sábado e domingo ("não tem problema
+ * enviar final de semana").
  */
 export function dentroDaJanela(agora = new Date()): boolean {
-  const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(agora);
-  const dia = partes.find((p) => p.type === 'weekday')?.value || '';
+  const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).formatToParts(agora);
   const hora = Number(partes.find((p) => p.type === 'hour')?.value);
-  return !['Sat', 'Sun'].includes(dia) && hora >= 9 && hora < 18;
+  return hora >= 9 && hora < 18;
 }
 
 /**

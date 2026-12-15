@@ -101,7 +101,7 @@ export default function FollowUp({
   const bloqueio = !whatsappLigado
     ? 'O WhatsApp não está conectado. Conecte em Conversas → Conectar WhatsApp.'
     : foraDaJanela
-      ? 'Fora do horário de envio. O follow-up sai das 9h às 18h, em dia útil (horário de Brasília).'
+      ? 'Fora do horário de envio. O follow-up sai das 9h às 18h (horário de Brasília).'
       : !iaLigada
       ? 'A IA está desligada agora.'
       : restam === 0

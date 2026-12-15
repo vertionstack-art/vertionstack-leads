@@ -7,7 +7,7 @@
  *   - um envio por vez: 45 a 90 s (sorteado) entre um e o próximo;
  *   - cobrança à mão: no mínimo 90 s desde o último envio;
  *   - 20 envios por hora e 50 por dia;
- *   - só de segunda a sexta, das 9h às 18h de Brasília;
+ *   - só das 9h às 18h de Brasília (todo dia, desde 05/12);
  *   - o mesmo texto (ou o mesmo começo) nunca vai para dois leads no mesmo dia.
  *
  * O que conta como "envio" sai do próprio histórico (conversa_mensagens), e
@@ -149,7 +149,7 @@ const enviando = new Set<string>();
 export async function conferirEnvio(o: { conta: string; lead: string; texto: string; tipo: TipoEnvio; agora?: Date }): Promise<Barrado | null> {
   if (o.tipo === 'resposta') return null;
   if (!dentroDaJanela(o.agora)) {
-    return { status: 429, erro: 'Fora do horário de envio. A fila, o follow-up e as cobranças saem das 9h às 18h, em dia útil (horário de Brasília). Responder quem te chamou continua liberado.' };
+    return { status: 429, erro: 'Fora do horário de envio. A fila, o follow-up e as cobranças saem das 9h às 18h (horário de Brasília). Responder quem te chamou continua liberado.' };
   }
   if (enviando.has(o.conta)) return { status: 429, erro: 'Outro envio está saindo agora. Um por vez.', liberaEm: new Date(Date.now() + 15_000).toISOString() };
 
