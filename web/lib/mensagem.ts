@@ -107,70 +107,77 @@ export function mensagemPronta(d: DadosMensagem, r: Remetente): string {
       : `Aqui é ${quem}.`;
   const abertura = `${escolher(d.nome, ABERTURAS)} ${saudacao()}!`;
   if (oferta !== 'sites') return mensagemDaOferta(oferta, d, `${abertura}\n\n${apresentacao}`, trabalho);
-  const rep = reputacao(d);
-  const ramo = (d.category || 'o serviço de vocês').toLowerCase();
-  const onde = d.city ? ` em ${d.city}` : '';
+  const tarefa = tarefaDoRamo(d.category);
 
+  /*
+   * Reformulação comercial (15/12/2026): um fato observado e uma pergunta
+   * simples sobre a rotina. Nada de "quem pesquisa vai para o concorrente",
+   * "trazer mais cliente", elogio ou prévia na abertura. A falta de site não
+   * é prova de perda: vira pergunta sobre onde o cliente encontra o caminho.
+   * Sem fato (lead só com nome e telefone, como os da Receita), o texto
+   * traz [colchetes]: o envio recusa colchete, então nada sai sem o fato real.
+   */
   let gancho: string;
   switch (d.siteStatus) {
     case 'fora_do_ar':
     case 'nao_encontrado':
-      gancho = `Tentei abrir o site da ${d.nome} pelo Google e ele não está carregando. Quem procura vocês por lá acaba indo para o concorrente.`;
+      gancho = `Hoje tentei abrir o link que aparece no Google da ${d.nome} e aqui deu erro. Vocês estão usando outro endereço?`;
       break;
     case 'certificado_vencido':
-      gancho = `Entrei no site da ${d.nome} e o navegador mostra um aviso vermelho de "site não seguro" antes de abrir. Isso espanta muita gente.`;
+      gancho = `Abri o link da ${d.nome} no Google e o navegador mostrou um aviso de "site não seguro" antes de entrar. Vocês já tinham visto isso?`;
       break;
     case 'em_construcao':
-      gancho = `Entrei no site da ${d.nome} e ele está vazio, como se estivesse em construção. Passa a impressão de que vocês fecharam.`;
+      gancho = `Abri o site da ${d.nome} e a página está vazia, como em construção. Vocês estão usando outro endereço?`;
       break;
     case 'sem_https':
-      gancho = `Vi que o site da ${d.nome} aparece como "não seguro" no navegador. Dá para resolver isso e ainda deixar ele mais bonito.`;
+      gancho = `Vi que o site da ${d.nome} aparece como "não seguro" na barra do navegador. Vocês já tinham reparado?`;
       break;
     case 'virou_social':
-      gancho = `Vi que o link de site da ${d.nome} no Google leva direto para uma rede social. Um site próprio passa muito mais confiança.`;
+      gancho = `Vi que o link do site da ${d.nome} no Google abre a rede social. Quem quer ${tarefa} encontra o caminho por lá ou costuma pedir aqui?`;
       break;
     case 'encurtador':
-      gancho = `Vi que no Google o site da ${d.nome} é só um link encurtado. Um site próprio, com o nome de vocês no endereço, passa muito mais confiança.`;
+      gancho = `Vi que o site da ${d.nome} no Google é um link encurtado. Quem quer ${tarefa} chega no lugar certo por ali?`;
       break;
     default:
       if (d.websiteKind === 'social') {
-        gancho = `Vi o Instagram da ${d.nome} e o trabalho de vocês é muito bom${rep ? ` (${rep}!)` : ''}. Só que quem procura ${ramo}${onde} no Google não encontra um site de vocês.`;
+        gancho = `Vi que a ${d.nome} atende pelo Instagram. Quem quer ${tarefa} costuma achar o caminho por lá ou pede aqui?`;
       } else if (d.websiteKind === 'marketplace') {
-        gancho = `Vi que a ${d.nome} atende pelo ${plataforma(d.website)}. Com um site próprio, o cliente fala direto com vocês, sem pagar comissão para ninguém.`;
+        gancho = `Vi que a ${d.nome} recebe pedidos pelo ${plataforma(d.website)}. Vocês também recebem pedidos diretos aqui pelo WhatsApp?`;
       } else if (d.websiteKind === 'weak') {
-        gancho = `Vi que o site da ${d.nome} está num construtor gratuito. Um site próprio, com o endereço de vocês, passa muito mais confiança.`;
+        gancho = `Vi o site da ${d.nome}. Quem quer ${tarefa} consegue fazer isso por lá ou costuma chamar aqui?`;
       } else if (d.websiteKind === 'site' && d.siteAvaliacao?.problemas?.length) {
-        // site no ar com nota baixa: o gancho é o problema medido, dito como observação
-        const [p1, p2] = d.siteAvaliacao.problemas;
-        gancho = `Entrei no site da ${d.nome} e reparei que ${p1.frase}${p2 ? ` e ${p2.frase}` : ''}. Dá para resolver isso e deixar ele trazendo mais cliente.`;
+        // o problema medido, dito como observação, e uma pergunta (nunca "deixar ele trazendo mais cliente")
+        gancho = `Abri o site da ${d.nome} e reparei que ${d.siteAvaliacao.problemas[0].frase}. Vocês já receberam algum comentário sobre isso?`;
       } else if (d.websiteKind === 'site') {
-        // tem site no ar: a ferramenta não mede se é lento ou feio, então o gancho é melhorar, sem acusar
-        gancho = escolher(d.nome + 'site', [
-          `Dei uma olhada no site da ${d.nome} e acho que dá para deixar ele mais moderno e pensado para o celular, que é onde a maioria procura hoje.`,
-          `Vi o site da ${d.nome} e tive umas ideias para ele trazer mais cliente pelo Google e pelo WhatsApp.`,
-          `Entrei no site da ${d.nome} e acho que ele pode trabalhar mais a favor de vocês, com um visual mais atual e um jeito rápido de chamar no WhatsApp.`,
-        ]);
+        // site no ar sem problema medido: a aparência não sustenta crítica, a pergunta é sobre o uso
+        gancho = `Vi o site da ${d.nome}. Quando alguém quer ${tarefa}, costuma fazer por lá ou chama aqui?`;
+      } else if (d.rating === null && d.reviews === null && !d.instagram) {
+        // pouca informação: não inventar pesquisa
+        gancho = `[Um fato que você conferiu sobre a ${d.nome}]. [Uma pergunta simples sobre a rotina deles]?`;
       } else {
-        gancho = `Procurei ${ramo}${onde} no Google e a ${d.nome} aparece${rep ? ` com ${rep.replace(/ no Google$/, '')}` : ''}, mas sem site. Quem pesquisa acaba indo para quem tem.`;
+        gancho = `Encontrei o perfil da ${d.nome} no Google e não localizei um site com os serviços. Quem quer ${tarefa} costuma pedir as informações aqui?`;
       }
   }
 
-  const fecho = d.previaUrl
-    ? `${escolher(d.nome + 'p', ['Fiz uma prévia de como o site de vocês poderia ficar', 'Montei uma prévia de como poderia ficar', 'Fiz um rascunho de como o site de vocês poderia ser'])}: ${d.previaUrl}\n${escolher(d.nome + 'q', ['O que você acha?', 'Me fala o que achou!', 'Faz sentido para vocês?'])}`
-    : escolher(d.nome + 'f', [
-        'Montei uma ideia rápida de como o site de vocês poderia ficar. Posso te mostrar?',
-        'Fiz um rascunho de como poderia ficar. Quer dar uma olhada?',
-        'Tenho uma ideia pronta de como ficaria. Posso te mandar?',
-      ]);
+  return `${abertura}\n\n${apresentacao} ${gancho}`;
+}
 
-  return `${abertura}\n\n${apresentacao} ${gancho} ${fecho}`;
+/** a tarefa que o cliente desse ramo quer fazer, para a pergunta da rotina */
+export function tarefaDoRamo(ramo: string | null): string {
+  const r = (ramo || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (/clinic|medic|odonto|dentis|fisioter|psicolog|nutri|fonoaud|estetic|beleza|cabeleir|barbear|manicure|salao|academia|pilates|aula|escola|curso|pet|veterin/.test(r)) return 'marcar um horário';
+  if (/restaurante|lanchonete|pizzaria|alimentacao|padaria|confeitaria|acai|bar\b|delivery/.test(r)) return 'ver o cardápio ou fazer um pedido';
+  if (/hotel|pousada|hosped/.test(r)) return 'consultar uma diária';
+  if (/imobili|imoveis|corretag/.test(r)) return 'agendar a visita a um imóvel';
+  if (/advoca|juridic|contab/.test(r)) return 'falar sobre um assunto com a equipe';
+  if (/construc|reforma|engenharia|arquitet|obra|instalac|eletric|hidraul|solar|climatiz|piscina|oficina|mecanic/.test(r)) return 'pedir um orçamento';
+  return 'saber como funciona o atendimento';
 }
 
 /** a primeira mensagem para quem não vende site: o gancho é a dor daquela oferta */
-function mensagemDaOferta(oferta: string, d: DadosMensagem, inicio: string, trabalho: string): string {
+function mensagemDaOferta(oferta: string, d: DadosMensagem, inicio: string, _trabalho: string): string {
+  void _trabalho;
   const rep = reputacao(d);
-  const ramo = (d.category || 'o seu ramo').toLowerCase();
-  const onde = d.city ? ` em ${d.city}` : '';
   let gancho: string;
   let fecho: string;
   switch (oferta) {
@@ -182,9 +189,9 @@ function mensagemDaOferta(oferta: string, d: DadosMensagem, inicio: string, trab
       break;
     case 'trafego':
       gancho = d.semAnuncio
-        ? `Entrei no site da ${d.nome} e vi que ele não tem como medir quem chega por anúncio. Dá para trazer mais cliente${onde} gastando pouco, e saber exatamente o que deu retorno.`
-        : `A ${d.nome} já tem movimento${rep ? ` (${rep})` : ''}. Com anúncio no Google e no Instagram dá para trazer ainda mais gente que procura ${ramo}${onde}.`;
-      fecho = 'Posso te mostrar quanto custaria uma primeira campanha?';
+        ? `Entrei no site da ${d.nome} e não achei a marcação que mede quem chega por anúncio.`
+        : `Vi a ${d.nome} no Google${rep ? `, com ${rep}` : ''}.`;
+      fecho = 'Hoje vocês conseguem saber de onde vem quem chama aqui?';
       break;
     case 'design':
       gancho = (d.fotosGoogle ?? 0) < 3
@@ -194,11 +201,11 @@ function mensagemDaOferta(oferta: string, d: DadosMensagem, inicio: string, trab
       break;
     case 'empresas':
       gancho = `Vi a ${d.nome} no Google${rep ? `, com ${rep}` : ''}, e imagino que a rotina de vocês seja corrida.`;
-      fecho = `Posso te explicar em 2 minutos como ajudo empresas de ${ramo}${onde}?`;
+      fecho = 'Hoje os pedidos chegam por onde, e algum deles costuma ficar parado?';
       break;
     default:
-      gancho = `Vi a ${d.nome} no Google${rep ? `, com ${rep}` : ''}, e acho que posso ajudar vocês.`;
-      fecho = trabalho ? 'Posso te contar em 2 minutos como funciona?' : 'Posso te mostrar o que eu faço?';
+      gancho = `Vi a ${d.nome} no Google${rep ? `, com ${rep}` : ''}.`;
+      fecho = 'Como os clientes costumam chegar até vocês hoje?';
   }
   return `${inicio} ${gancho} ${fecho}`;
 }
