@@ -54,6 +54,8 @@ export interface EntradaCopiloto {
   /** "entrada R$ 590,00, mensalidade R$ 60,00" (só da proposta) */
   valores: string | null;
   links: string[];
+  /** existe algum fato verificável do lead (perfil do Google, site, Instagram)? Sem isso, abordagem não sai */
+  temFato?: boolean;
   /** a memória comercial do lead em texto (lib/memoria-comercial), compartilhada com o robô */
   memoria?: string | null;
   /** resumo das mensagens antigas que não cabem na conversa */
@@ -306,6 +308,18 @@ function travaAntes(e: EntradaCopiloto): RespostaCopiloto | null {
       estrategia: 'Não mandar mais mensagem de venda.',
       acao: 'encerrar',
       por_que: 'Pedido para parar é respeitado sempre. Se ainda não confirmou, no máximo um "certo, não te chamo mais".',
+    };
+  }
+  // situação H do documento: só nome e telefone → não inventar pesquisa, devolver ao Lucas
+  if (e.tarefa === 'abordagem' && !e.conversa.length && e.temFato === false && !e.pedido.trim()) {
+    return {
+      ...vazio,
+      leitura: 'Não há fato verificado sobre este lead (só nome e telefone).',
+      objetivo: 'Não abrir a conversa sem fato.',
+      estrategia: 'Conferir a ficha antes ou deixar o contato de fora.',
+      acao: 'confirmar_com_voce',
+      por_que: 'O documento proíbe abordagem sem evidência: nada de "pesquisei no Google" sem registro.',
+      precisa_confirmar: 'Confira o perfil da empresa (Google Maps, site ou Instagram) e escreva em "O que você quer" o que viu; aí a abordagem parte desse fato.',
     };
   }
   if (e.tarefa === 'followup' && !e.ficha.followUp.podeMandar) {

@@ -130,6 +130,7 @@ export async function entradaDoCopiloto(
     valores: v && (v.entrada || v.mensalidade) ? `entrada ${brl(v.entrada)}${v.mensalidade ? `, mensalidade ${brl(v.mensalidade)}` : ', sem mensalidade'}` : null,
     links: [d.previa, d.proposta, ...linksDoPortfolio(t.cfg)].filter((x): x is string => Boolean(x)),
     memoria: memoriaEmTexto(mem, ev),
+    temFato: !['cnae', 'cnpj'].includes(lead.origem) && Boolean(lead.rating != null || (lead.reviews ?? 0) > 0 || lead.website || lead.instagram || lead.siteStatus),
     resumoAnterior: f.resumoAntigas,
   };
 }

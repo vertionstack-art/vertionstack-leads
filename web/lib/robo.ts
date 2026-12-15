@@ -30,7 +30,7 @@ import { numeroWhatsapp } from './telefone';
 import { valores, type CfgProposta } from './financeiro';
 import { rotuloDoInteresse } from './interesses';
 import { ErroIa, cabecaLigada } from './cabeca';
-import { conferirMensagens, decidir, EXPLICA_BARRADO, linksPermitidos, montarInstrucoes, montarPedido, type Decisao, type FalaParaIa, type LeadParaIa } from './robo-cerebro';
+import { comApresentacao, conferirMensagens, decidir, EXPLICA_BARRADO, linksPermitidos, montarInstrucoes, montarPedido, type Decisao, type FalaParaIa, type LeadParaIa } from './robo-cerebro';
 import { ROBO_HORA_FIM, ROBO_HORA_INICIO, VERSAO_COMERCIAL } from './filosofia-comercial';
 import { atualizarMemoria, eventosDoLead, memoriaDoLead, memoriaEmTexto, registrarEventoComercial } from './memoria-comercial';
 import { invalidarNumero, pediuParaNaoReceber } from './entrada';
@@ -563,6 +563,7 @@ async function guardarEntendimento(conta: string, leadId: string, d: Decisao, ch
 }
 
 const FALA_SEM_CONFIRMACAO = 'Essa parte é com o Lucas. Você pode falar com ele por aqui mesmo.';
+const FALA_PROCESSO_FUNCIONA = 'Que bom que está funcionando bem. Obrigado por me explicar, bom trabalho por aí!';
 
 async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | null): Promise<Resultado> {
   const leadId = ctx.lead.id;
@@ -616,7 +617,7 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
 
   /** confere os balões (links, promessa, identidade, uma pergunta, apresentação na primeira fala) */
   const conferir = (msgs: string[], primeira: boolean) => {
-    const r = conferirMensagens(msgs, ctx.links, { primeiraIntervencao: primeira });
+    const r = conferirMensagens(primeira ? comApresentacao(msgs) : msgs, ctx.links, { primeiraIntervencao: primeira });
     if (!r.ok) return { ok: false as const, motivo: EXPLICA_BARRADO[r.motivo] };
     // número que não está em lugar nenhum dos dados (ex.: somou entrada com mensalidade)
     const inventados = numerosInventados(r.baloes.join(' '), `${ctx.instrucoes} ${ctx.pedido}`);
@@ -664,9 +665,12 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
   const ok = conferir(d.mensagens, ctx.primeiraIntervencao);
   if (!ok.ok) {
     if (d.acao === 'encerrar' && !d.mensagens.length) {
+      // encerrar sem recusa pede um agradecimento curto (caso 4 do documento); a frase é do próprio documento
+      const fim = conferir([FALA_PROCESSO_FUNCIONA], ctx.primeiraIntervencao);
+      const enviados = fim.ok ? await mandarBaloes(conta, leadId, numero, fim.baloes, ctx.ultimoId) : [];
       await sql()`update robo_conversas set ligado = false, pausado_motivo = 'conversa encerrada' where conta_id = ${conta} and lead_id = ${leadId}`;
-      await marcarRespondido(conta, leadId, ctx.ultimoClienteId, false);
-      return { feito: 'encerrou', mensagem: null };
+      await marcarRespondido(conta, leadId, ctx.ultimoClienteId, enviados.length > 0);
+      return { feito: 'encerrou', mensagem: enviados.join(' ') || null };
     }
     await registrarEventoComercial(conta, leadId, 'revisao', `resposta barrada: ${ok.motivo}`, 'robo', `barrada:${chave}`);
     await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', `O robô não mandou a resposta porque ela ${ok.motivo}. Rascunho: "${d.mensagens.join(' ').slice(0, 160)}"`);

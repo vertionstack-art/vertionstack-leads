@@ -3,7 +3,7 @@ import { exigirSessao, origemConfere, recusarOrigem } from '@/lib/auth';
 import { estourou } from '@/lib/limite';
 import { podeUsarConversa } from '@/lib/conversa-contexto';
 import { normalizarConfig } from '@/lib/robo-config';
-import { conferirMensagens, decidir, EXPLICA_BARRADO, linksPermitidos, montarInstrucoes, montarPedido, type FalaParaIa, type LeadParaIa } from '@/lib/robo-cerebro';
+import { comApresentacao, conferirMensagens, decidir, EXPLICA_BARRADO, linksPermitidos, montarInstrucoes, montarPedido, type FalaParaIa, type LeadParaIa } from '@/lib/robo-cerebro';
 import { escritaDoDono, LIMITE_POR_DIA, pedidosHoje, registrarUso, treinoDoRobo } from '@/lib/robo';
 import { ErroIa, FALTA_CABECA, cabecaLigada } from '@/lib/cabeca';
 import { ehAutomatica } from '@/lib/automatica';
@@ -79,8 +79,9 @@ export async function POST(req: Request) {
     const r = await decidir(montarInstrucoes(cfg, salvo.empresa, salvo.oferta, await escritaDoDono(conta)), montarPedido(lead, conversa, null), false);
     await registrarUso(conta, 'teste', r);
     const fala = r.decisao.acao === 'transferir' ? [...r.decisao.mensagens, r.decisao.mensagemAposSucesso].filter(Boolean) : r.decisao.mensagens;
-    const c = fala.length ? conferirMensagens(fala.slice(0, 2), linksPermitidos(lead, cfg, null), { primeiraIntervencao: lead.primeiraIntervencaoDoRobo }) : null;
-    return NextResponse.json({ ok: true, decisao: { ...r.decisao, mensagens: fala }, bloqueada: c ? !c.ok : false, porque: c && !c.ok ? EXPLICA_BARRADO[c.motivo] : null });
+    const prontas = lead.primeiraIntervencaoDoRobo ? comApresentacao(fala.slice(0, 2)) : fala.slice(0, 2);
+    const c = prontas.length ? conferirMensagens(prontas, linksPermitidos(lead, cfg, null), { primeiraIntervencao: lead.primeiraIntervencaoDoRobo }) : null;
+    return NextResponse.json({ ok: true, decisao: { ...r.decisao, mensagens: prontas }, bloqueada: c ? !c.ok : false, porque: c && !c.ok ? EXPLICA_BARRADO[c.motivo] : null });
   } catch (e) {
     const erro = e instanceof ErroIa ? e.message : 'A IA não respondeu agora.';
     return NextResponse.json({ ok: false, erro }, { status: 502 });

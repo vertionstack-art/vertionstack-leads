@@ -13,7 +13,7 @@
  */
 
 import { perguntarJson } from './cabeca';
-import { linksDoPortfolio, type ConfigRobo } from './robo-config';
+import type { ConfigRobo } from './robo-config';
 import { promptAssistente, VERSAO_COMERCIAL } from './filosofia-comercial';
 import { CAMPOS_COMERCIAIS, limparCampos, type MemoriaComercial } from './memoria-comercial';
 
@@ -117,7 +117,6 @@ export function montarInstrucoes(cfg: ConfigRobo, empresa: string, oferta: strin
     `Empresa: ${empresa}. O que vende hoje: ${oferta}.`,
     bloco('sobre_o_lucas_e_a_empresa', cfg.sobre.slice(0, 500)),
     bloco('servicos_explicados_pelo_lucas', cfg.servicos.slice(0, 1200)),
-    bloco('portfolio_links_que_podem_ser_enviados', cfg.portfolio),
     bloco('perguntas_frequentes', perguntas),
   ].filter(Boolean).join('\n\n');
 
@@ -229,9 +228,27 @@ export function montarPedido(l: LeadParaIa, conversa: FalaParaIa[], entrega: str
     .join('\n');
 }
 
-/** os links que podem sair: prévia validada, portfólio e o que o Lucas entregou (a proposta, só ele manda) */
+/**
+ * Os links que podem sair: a prévia validada deste lead, o site da Vertion e
+ * o que o Lucas entregou. O portfólio (sites de outros clientes) saiu da
+ * lista em 15/12: o documento proíbe mandar "prévia de terceiro".
+ */
 export function linksPermitidos(l: LeadParaIa, cfg: ConfigRobo, entrega: string | null): string[] {
-  return [l.previa, ...linksDoPortfolio(cfg), 'https://vertionstack.com', ...(entrega?.match(/https?:\/\/\S+/g) || [])].filter((x): x is string => Boolean(x));
+  void cfg;
+  return [l.previa, 'https://vertionstack.com', ...(entrega?.match(/https?:\/\/\S+/g) || [])].filter((x): x is string => Boolean(x));
+}
+
+/**
+ * A apresentação não fica na mão da IA: na primeira fala do robô, se ela
+ * esqueceu, o sistema põe "Sou o assistente virtual da Vertion Stack." no
+ * começo (nos testes de 15/12 a IA esqueceu em 4 de cada 10 respostas).
+ */
+export const APRESENTACAO_ROBO = 'Oi! Sou o assistente virtual da Vertion Stack.';
+export function comApresentacao(baloes: string[]): string[] {
+  if (!baloes.length || /assistente\s+virtual/i.test(baloes.join(' '))) return baloes;
+  const primeiro = baloes[0].replace(/^(oi|ol[áa]|opa|bom dia|boa tarde|boa noite)[!,.\s]*/i, '').trim();
+  if (baloes.length === 1) return [APRESENTACAO_ROBO, primeiro.charAt(0).toUpperCase() + primeiro.slice(1)];
+  return [`${APRESENTACAO_ROBO} ${primeiro.charAt(0).toUpperCase() + primeiro.slice(1)}`, ...baloes.slice(1)];
 }
 
 const PARA_PRECISA: Record<string, (typeof PRECISA)[number]> = { previa: 'previa', proposta: 'proposta', preco: 'preco' };
