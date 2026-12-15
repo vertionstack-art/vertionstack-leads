@@ -52,6 +52,10 @@ function simular<T>(metodo: string, caminho: string, corpo: unknown): T {
   const falha = (process.env.WHATSAPP_SIMULADO_FALHA || '').replace(/\D/g, '');
   if (falha && numero && numero.endsWith(falha)) throw new ErroEvolution('Falha simulada no envio.', 502);
   lista.push({ metodo, caminho, corpo });
+  // ganchos do teste: reagir a um envio (ex.: o contato responde entre os balões) e a queda do número
+  const g = globalThis as unknown as { __aoEnviarSimulado?: (c: ChamadaSimulada) => void; __instanciaSimulada?: unknown[] };
+  if (g.__aoEnviarSimulado && caminho.includes('/message/sendText')) g.__aoEnviarSimulado({ metodo, caminho, corpo });
+  if (caminho.includes('/instance/fetchInstances')) return (g.__instanciaSimulada || []) as unknown as T;
   if (caminho.includes('/chat/whatsappNumbers')) return [] as unknown as T;
   return { key: { id: `sim-${lista.length}` } } as unknown as T;
 }

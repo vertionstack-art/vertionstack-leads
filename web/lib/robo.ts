@@ -25,7 +25,7 @@ import { buscarLead, atualizarLead, type Lead } from './db';
 import { registrarEvento } from './eventos';
 import { registrarMensagem, mensagensDaConversa } from './conversa';
 import { dadosDoLead } from './conversa-contexto';
-import { enviarTexto, evolutionLigada, marcarComoLida, variantesDoNumero } from './evolution';
+import { enviarTexto, evolutionLigada, marcarComoLida, variantesDoNumero, whatsappSimulado } from './evolution';
 import { numeroWhatsapp } from './telefone';
 import { valores, type CfgProposta } from './financeiro';
 import { rotuloDoInteresse } from './interesses';
@@ -61,12 +61,18 @@ function hojeEmBrasilia(): string {
  * O horário em que o robô responde: o do treino, mas nunca fora das 8h às
  * 21h de Brasília (reformulação comercial 15/12; o treino estava até 24h).
  */
-export function dentroDoHorario(cfg: ConfigRobo, agora = Date.now()): boolean {
+export function dentroDoHorario(cfg: ConfigRobo, agora = agoraDoRobo()): boolean {
   const h = new Date(agora - 3 * 3600 * 1000).getUTCHours();
   return h >= Math.max(cfg.horaInicio, ROBO_HORA_INICIO) && h < Math.min(cfg.horaFim, ROBO_HORA_FIM);
 }
 
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** o relógio do robô; nos testes com o WhatsApp simulado, ROBO_AGORA_MS fixa a hora */
+function agoraDoRobo(): number {
+  const fixo = Number(process.env.ROBO_AGORA_MS);
+  return whatsappSimulado() && Number.isFinite(fixo) && fixo > 0 ? fixo : Date.now();
+}
 
 // ------------------------------------------------------------------ estado
 
@@ -529,17 +535,16 @@ async function aindaVale(conta: string, leadId: string, ctx: Contexto, entrega: 
 /** manda os balões um por um; se o contato responder no meio, o resto não sai (teste 29) */
 async function mandarBaloes(conta: string, leadId: string, numero: string, baloes: string[], ultimoId: number): Promise<string[]> {
   const enviados: string[] = [];
-  let limite = ultimoId;
   for (const [i, texto] of baloes.entries()) {
+    // compara com o id de ANTES do primeiro balão: o id das nossas mensagens não conta (bug achado no teste 29)
     if (i > 0) {
-      const [novo] = await sql()`select 1 as x from conversa_mensagens where conta_id = ${conta} and lead_id = ${leadId} and autor = 'cliente' and id > ${limite} limit 1`;
+      const [novo] = await sql()`select 1 as x from conversa_mensagens where conta_id = ${conta} and lead_id = ${leadId} and autor = 'cliente' and id > ${ultimoId} limit 1`;
       if (novo) break;
     }
     // "digitando..." proporcional ao tamanho; o segundo balão vem logo depois, como quem continua digitando
     const digitando = Math.min(7000, (i === 0 ? 1500 : 900) + texto.length * 45 + Math.random() * 800);
     const enviado = await enviarTexto(numero, texto, digitando);
-    const r = await registrarMensagem(conta, leadId, 'eu', texto, null, enviado.id, true);
-    if (typeof r === 'object' && r?.id) limite = Math.max(limite, Number(r.id));
+    await registrarMensagem(conta, leadId, 'eu', texto, null, enviado.id, true);
     enviados.push(texto);
   }
   return enviados;
@@ -728,3 +733,6 @@ export async function responderPendentes(conta: string, limite = 20): Promise<nu
   }
   return n;
 }
+
+/** só para os testes de aceitação (scripts/teste-comercial.ts): partes internas do fluxo */
+export const paraTeste = { aindaVale, mandarBaloes, montarContexto, treinoDoRobo };

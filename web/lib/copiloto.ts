@@ -212,7 +212,7 @@ export function pedidoCopiloto(e: EntradaCopiloto): string {
 
 const ESQUEMA = {
   type: 'object',
-  required: ['leitura', 'objetivo', 'estrategia', 'acao', 'mensagem', 'assunto', 'alternativa', 'por_que', 'proximo_passo', 'precisa_confirmar'],
+  required: ['leitura', 'objetivo', 'estrategia', 'acao', 'mensagem', 'assunto', 'alternativa', 'por_que', 'proximo_passo', 'precisa_confirmar', 'fato_usado', 'fonte', 'hipotese', 'alteracoes_crm'],
   properties: {
     leitura: { type: 'string', description: 'Em 1 frase: o que está acontecendo nesta negociação agora (e o que o cliente quis dizer, se respondeu).' },
     objetivo: { type: 'string', description: 'Em 1 frase: o que esta mensagem precisa conseguir.' },
@@ -229,7 +229,9 @@ const ESQUEMA = {
     hipotese: { type: 'string', description: 'A hipótese por trás da pergunta (não afirmada ao contato). Vazio se não houver.' },
     alteracoes_crm: {
       type: 'object',
-      description: 'Só o que a conversa mostrou de novo sobre o lead (papel declarado, dor confirmada nas palavras dele, processo atual, ferramenta a preservar, data combinada...). Omita o que não sabe.',
+      description: 'Só o que a conversa mostrou de novo sobre o lead (papel declarado, dor confirmada nas palavras dele, processo atual, ferramenta a preservar, data combinada...). O que não sabe: string vazia.',
+      required: [...CAMPOS_COMERCIAIS],
+      additionalProperties: false,
       properties: Object.fromEntries(CAMPOS_COMERCIAIS.map((k) => [k, { type: 'string' }])),
     },
   },

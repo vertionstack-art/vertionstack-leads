@@ -62,7 +62,9 @@ const ESQUEMA = {
     motivo: { type: 'string', description: 'Para o Lucas, em uma frase: o que aconteceu e o que fazer. Sem inventar nome, decisor, interesse, orçamento ou urgência.' },
     alteracoes_crm: {
       type: 'object',
-      description: 'Só o que esta conversa mostrou de novo. Fato observado separado de hipótese; dor_confirmada só com as palavras do próprio lead. Não estime prejuízo em reais. Não atribua cargo de dono pelo jeito de escrever. Campo sem informação: omita.',
+      description: 'Só o que esta conversa mostrou de novo. Fato observado separado de hipótese; dor_confirmada só com as palavras do próprio lead. Não estime prejuízo em reais. Não atribua cargo de dono pelo jeito de escrever. Campo sem informação: string vazia.',
+      required: [...CAMPOS_COMERCIAIS],
+      additionalProperties: false,
       properties: Object.fromEntries(CAMPOS_COMERCIAIS.map((k) => [k, { type: 'string' }])),
     },
     cancelar_sequencia_fria: { type: 'boolean', description: 'true quando uma pessoa de verdade respondeu, recusou, pediu pausa, foi transferida ou combinou data.' },
@@ -99,16 +101,22 @@ export function perguntaFrequentePode(p: { pergunta: string; resposta: string })
  * a identidade (ele é o assistente virtual, não o Lucas).
  */
 export function montarInstrucoes(cfg: ConfigRobo, empresa: string, oferta: string, escritaReal: string[]): string {
-  const seuJeito = [cfg.exemplosDeEscrita.trim(), ...escritaReal.map((m) => `- ${m}`)].filter(Boolean).join('\n');
-  const perguntas = cfg.perguntas.filter(perguntaFrequentePode).map((p) => `P: ${p.pergunta}\nR: ${p.resposta}`).join('\n\n');
+  // curto de propósito: o Groq grátis aceita 8.000 tokens por minuto, e o bloco 02 já ocupa boa parte
+  const seuJeito = [cfg.exemplosDeEscrita.trim().slice(0, 500), ...escritaReal.slice(0, 4).map((m) => `- ${m.slice(0, 160)}`)].filter(Boolean).join('\n');
+  const perguntas = cfg.perguntas
+    .filter(perguntaFrequentePode)
+    .slice(0, 8)
+    .map((p) => `P: ${p.pergunta}\nR: ${p.resposta.slice(0, 280)}`)
+    .join('\n\n');
   const correcoes = cfg.exemplos
+    .slice(-10)
     .map((e) => `- Quando o cliente disse "${e.cliente}"${e.errado ? `, não responda como "${e.errado}"` : ''}. O certo é algo como: "${e.certo}"`)
     .join('\n');
 
   const info = [
     `Empresa: ${empresa}. O que vende hoje: ${oferta}.`,
-    bloco('sobre_o_lucas_e_a_empresa', cfg.sobre),
-    bloco('servicos_explicados_pelo_lucas', cfg.servicos),
+    bloco('sobre_o_lucas_e_a_empresa', cfg.sobre.slice(0, 500)),
+    bloco('servicos_explicados_pelo_lucas', cfg.servicos.slice(0, 1200)),
     bloco('portfolio_links_que_podem_ser_enviados', cfg.portfolio),
     bloco('perguntas_frequentes', perguntas),
   ].filter(Boolean).join('\n\n');
