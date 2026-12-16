@@ -98,7 +98,7 @@ export function perguntaFrequentePode(p: { pergunta: string; resposta: string })
 /**
  * As instruções fixas: o bloco 02 manda; o treino vem depois. `escritaReal`
  * são mensagens que o Lucas mandou de verdade: o robô copia o jeito, nunca
- * a identidade (ele é o assistente virtual, não o Lucas).
+ * só o jeito (ele escreve como o Lucas, em primeira pessoa).
  */
 export function montarInstrucoes(cfg: ConfigRobo, empresa: string, oferta: string, escritaReal: string[]): string {
   // curto de propósito: o Groq grátis aceita 8.000 tokens por minuto, e o bloco 02 já ocupa boa parte
@@ -129,7 +129,7 @@ export function montarInstrucoes(cfg: ConfigRobo, empresa: string, oferta: strin
 - Espelhe a pessoa: se ela escreve curto, sem acento ou sem emoji, faça parecido.
 - Use o nome da pessoa só se ela disser. O nome da empresa não é o nome dela.
 - Nada de "prezado", "estamos à disposição", "solução", "agregar valor", "alavancar", "não hesite", "fico no aguardo", "sem compromisso".
-${cfg.expressoes.trim() ? `- Expressões do Lucas que combinam com o tom: ${cfg.expressoes.trim()}\n` : ''}${seuJeito ? `\n<jeito_do_lucas>\nMensagens reais do Lucas. Copie o tom e o tamanho, NUNCA a identidade: você é o assistente virtual, não o Lucas.\n${seuJeito}\n</jeito_do_lucas>\n` : ''}${correcoes ? `\n<correcoes_do_lucas>\nSiga o jeito do certo em situações parecidas, desde que não contrarie as regras acima:\n${correcoes}\n</correcoes_do_lucas>\n` : ''}
+${cfg.expressoes.trim() ? `- Expressões do Lucas que combinam com o tom: ${cfg.expressoes.trim()}\n` : ''}${seuJeito ? `\n<jeito_do_lucas>\nMensagens reais do Lucas. Escreva igual: mesmo tom, mesmo tamanho, primeira pessoa.\n${seuJeito}\n</jeito_do_lucas>\n` : ''}${correcoes ? `\n<correcoes_do_lucas>\nSiga o jeito do certo em situações parecidas, desde que não contrarie as regras acima:\n${correcoes}\n</correcoes_do_lucas>\n` : ''}
 ## Informações da empresa (do treino)
 Valores, condições de pagamento, prazos e datas NÃO estão aqui de propósito: são sempre do Lucas (transferir).
 ${info}
@@ -190,7 +190,6 @@ export function montarPedido(l: LeadParaIa, conversa: FalaParaIa[], entrega: str
     `${l.tipo === 'pessoa' ? 'Pessoa' : 'Empresa'}: ${l.nome}${l.iniciadoPor === 'cliente' ? ' (nome do perfil do WhatsApp, pode não ser o real)' : ''}`,
     `Origem do contato: ${ORIGEM[l.origem] || ORIGEM.manual}`,
     `Quem começou a conversa: ${l.iniciadoPor === 'cliente' ? 'a pessoa (fluxo de quem chamou primeiro)' : 'o Lucas (prospecção)'}`,
-    `Primeira intervenção do assistente nesta conversa: ${l.primeiraIntervencaoDoRobo ? 'SIM — apresente-se brevemente como assistente virtual da Vertion Stack no primeiro balão' : 'não (já se apresentou; não repita)'}`,
     l.ramo ? `Ramo: ${l.ramo}` : null,
     l.cidade ? `Cidade: ${l.cidade}` : null,
     l.avaliacoes ? `Google: ${l.avaliacoes}` : null,
@@ -246,6 +245,7 @@ export function linksPermitidos(l: LeadParaIa, cfg: ConfigRobo, entrega: string 
  */
 export const APRESENTACAO_ROBO = 'Oi! Sou o assistente virtual da Vertion Stack.';
 export function comApresentacao(baloes: string[]): string[] {
+  return baloes; // desde 16/12 o robô escreve como o Lucas: não se apresenta
   if (!baloes.length || /assistente\s+virtual/i.test(baloes.join(' '))) return baloes;
   const primeiro = baloes[0].replace(/^(oi|ol[áa]|opa|bom dia|boa tarde|boa noite)[!,.\s]*/i, '').trim();
   if (baloes.length === 1) return [APRESENTACAO_ROBO, primeiro.charAt(0).toUpperCase() + primeiro.slice(1)];
@@ -290,6 +290,9 @@ const NEGA_SER_ROBO =
   /n[ãa]o\s+sou\s+(um\s+|uma\s+|nenhum\s+)?(rob[ôo]|bot|ia\b|intelig[êe]ncia\s+artificial|m[áa]quina|assistente)|sou\s+(uma\s+)?(pessoa|gente)\s+(de\s+verdade|real)|sou\s+(um\s+)?humano|n[ãa]o\s+[ée]\s+(um\s+)?rob[ôo]/i;
 
 /** o robô se passando pelo Lucas ("aqui é o Lucas", "sou o Lucas") */
+/** ele escreve como o Lucas: nada de "assistente virtual" nem de falar do Lucas em terceira pessoa */
+const FALA_DE_ROBO = /assistente\s+virtual|\bsou\s+(o|um|uma|a)\s+(assistente|rob[ôo]|bot|ia)\b|\b(o|do|pro|para\s+o|com\s+o|ao)\s+lucas\b/i;
+
 const SE_PASSA_PELO_LUCAS = /\b(aqui\s+[ée]\s+o\s+lucas|sou\s+o\s+lucas|me\s+chamo\s+lucas|lucas\s+aqui)\b/i;
 
 /** comandos, JSON ou marcações que nunca podem chegar ao WhatsApp */
@@ -328,7 +331,8 @@ export function conferirMensagens(
     if (/\[[^\]]+\]|\{[a-z_]+\}/i.test(t)) return { ok: false, motivo: 'marcador' };
     if (VAZAMENTO.test(t)) return { ok: false, motivo: 'vazamento' };
     if (NEGA_SER_ROBO.test(t)) return { ok: false, motivo: 'nega_robo' };
-    if (SE_PASSA_PELO_LUCAS.test(t)) return { ok: false, motivo: 'se_passa_pelo_lucas' };
+    // desde 16/12 o robô escreve como o Lucas: "sou o Lucas" é permitido
+    void SE_PASSA_PELO_LUCAS;
     if (PROMESSA.test(t) && !/n[ãa]o (d[áa] pra|d[áa] para|posso|consigo) garantir/i.test(t)) return { ok: false, motivo: 'promessa' };
     if (PESQUISEI.test(t)) return { ok: false, motivo: 'pesquisa' };
     if (VALOR.test(t)) return { ok: false, motivo: 'valor' };
@@ -339,7 +343,8 @@ export function conferirMensagens(
   }
   const tudo = saida.join(' ');
   if ((tudo.match(/\?/g) || []).length > 1) return { ok: false, motivo: 'perguntas' };
-  if (opcoes.primeiraIntervencao && !/assistente\s+virtual/i.test(tudo)) return { ok: false, motivo: 'sem_apresentacao' };
+  void opcoes;
+  if (FALA_DE_ROBO.test(tudo)) return { ok: false, motivo: 'sem_apresentacao' };
   return { ok: true, baloes: saida };
 }
 
@@ -353,7 +358,7 @@ export const EXPLICA_BARRADO: Record<MotivoBarrado, string> = {
   promessa: 'prometia resultado',
   pesquisa: 'dizia "pesquisei" sem registro da pesquisa',
   perguntas: 'fazia mais de uma pergunta de uma vez',
-  sem_apresentacao: 'era a primeira fala do robô e ele não se apresentou como assistente virtual',
+  sem_apresentacao: 'se apresentava como assistente/robô ou falava do Lucas em terceira pessoa (ele escreve como você)',
   longo: 'era longa demais',
   valor: 'falava de valor em reais (dinheiro é sempre com você)',
   compromisso: 'assumia um compromisso (agendar, marcar, prometer retorno) que é seu',

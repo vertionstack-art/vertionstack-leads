@@ -25,6 +25,8 @@ export const LIMITE_PRIMEIRAS_POR_DIA = 20;
 
 /** a rampa de aquecimento do número: semana 1, 2, 3 e da 4 em diante */
 export const RAMPA_POR_SEMANA = [5, 10, 15, LIMITE_PRIMEIRAS_POR_DIA];
+/** false = sem aquecimento: o teto do dia é LIMITE_PRIMEIRAS_POR_DIA desde já (16/12/2026) */
+export const RAMPA_LIGADA = false;
 
 /**
  * Intervalo entre uma conversa nova e a próxima: sorteado entre 60 e 180 s,
@@ -58,6 +60,9 @@ export function dentroDaJanela(agora = new Date()): boolean {
  * Sem dado da Evolution, vale a data de criação da conta.
  */
 export async function cotaDeHoje(conta: string): Promise<{ cota: number; semana: number; desde: string | null }> {
+  // rampa desligada em 16/12/2026 a pedido do Lucas ("a fila está limitada a 10 por dia, pode tirar esse limite"):
+  // vale direto o teto cheio. Para religar, é só apagar esta linha.
+  if (!RAMPA_LIGADA) return { cota: LIMITE_PRIMEIRAS_POR_DIA, semana: RAMPA_POR_SEMANA.length, desde: null };
   const inst = await datasDaInstancia();
   let inicio: Date | null = null;
   if (inst?.caiuEm && inst.motivoQueda === 401) inicio = inst.caiuEm;

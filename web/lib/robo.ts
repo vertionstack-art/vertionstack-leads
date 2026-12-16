@@ -562,9 +562,27 @@ async function guardarEntendimento(conta: string, leadId: string, d: Decisao, ch
   }
 }
 
-const FALA_SEM_CONFIRMACAO = 'Essa parte é com o Lucas. Você pode falar com ele por aqui mesmo.';
+const FALA_SEM_CONFIRMACAO = 'Deixa eu ver isso direitinho e já te falo por aqui.';
 const FALA_PROCESSO_FUNCIONA = 'Que bom que está funcionando bem. Obrigado por me explicar, bom trabalho por aí!';
-const FALA_RETORNO_ANOTADO = 'Combinado, deixo anotado pro Lucas. Obrigado!';
+const FALA_RETORNO_ANOTADO = 'Combinado, fica anotado aqui. Obrigado!';
+
+/**
+ * Quando "aguardar" é legítimo diante de uma mensagem de gente: só cumprimento
+ * solto, agradecimento, "ok" ou "vou ver e te falo". Qualquer outra coisa
+ * (resposta à nossa pergunta, pergunta para nós) pede resposta.
+ * Medido em 16/12/2026: "Vc quer agendar um horário" (Beth) e "O pessoal
+ * marcar aqui ou pelo site" (Innova) receberam "aguardar".
+ */
+/** a pessoa achou que somos cliente ("quer agendar um horário?"): responder "sim" é mentira (caso Beth, 16/12) */
+const ACHOU_QUE_E_CLIENTE = /\b(quer|queria|deseja|gostaria\s+de|vai)\s+(agendar|marcar|reservar|fazer)\b|\bqual\s+(procedimento|servi[çc]o|tratamento|hor[áa]rio)\b|\bpara\s+quando\b/i;
+const DISSE_SIM = /^\s*(sim|quero|isso|claro|pode\s+ser|gostaria)\b/i;
+
+function esperarFazSentido(t: string): boolean {
+  const s = t.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!s || s.length < 3) return true;
+  if (/^(oi+e?|ola|opa|bom dia|boa tarde|boa noite|tudo bem|tudo certo|eae|e ai)[\s!.,?]*((tudo bem|tudo certo|boa tarde|bom dia|boa noite)[\s!.,?]*)?$/.test(s)) return true;
+  return /^(ok+|okay|certo|beleza|blz|show|obrigad\w*|valeu|vlw|tranquilo|perfeito|combinado|entendi)\b|vou (ver|verificar|falar|conversar|pensar|analisar|passar)|te (aviso|falo|retorno|chamo)|depois (eu )?(te )?(falo|vejo|chamo|retorno)|agora nao (posso|da)|estou (ocupad|dirigindo|em atendimento)/.test(s);
+}
 
 async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | null): Promise<Resultado> {
   const leadId = ctx.lead.id;
@@ -572,9 +590,38 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
   let d: Decisao;
   try {
     const inicio = Date.now();
-    const r = await decidir(ctx.instrucoes, ctx.pedido, Boolean(entrega));
+    let r = await decidir(ctx.instrucoes, ctx.pedido, Boolean(entrega));
     d = r.decisao;
     await registrarUso(conta, leadId, { ...r, ms: Date.now() - inicio }, `robo ${VERSAO_COMERCIAL.split(' ')[0]}`);
+    /*
+     * Mensagem de gente (não da resposta automática) que pede continuação não fica sem resposta
+     * (regra 10). Medido em 16/12/2026: Beth e Innova receberam "aguardar". A IA decide de novo,
+     * avisada; se insistir, vale a 2ª decisão.
+     */
+    const ultimaGente = [...ctx.conversa].reverse().find((f) => f.autor === 'cliente' && !f.automatica);
+    if (d.acao === 'aguardar' && ultimaGente && !esperarFazSentido(ultimaGente.texto) && ctx.conversa[ctx.conversa.length - 1] === ultimaGente) {
+      r = await decidir(
+        ctx.instrucoes,
+        `${ctx.pedido}\n\nATENÇÃO: a última mensagem ("${ultimaGente.texto.slice(0, 200)}") foi escrita por uma pessoa e pede continuação (responde a nossa pergunta ou pergunta algo). Se ela achou que somos cliente ("quer agendar?"), não diga "sim": esclareça que não é para agendar. "aguardar" só serve para resposta automática ou para "vou ver e te falo". Responda: reconheça o que ela disse em poucas palavras e faça UMA pergunta simples que avance (regra 10); se for algo que precisa de confirmação (preço, prévia, proposta, agenda), transfira com a mensagem de transferência. Escreva como o Lucas, em primeira pessoa.`,
+        Boolean(entrega),
+      );
+      d = r.decisao;
+      await registrarUso(conta, leadId, { ...r, ms: Date.now() - inicio }, `robo ${VERSAO_COMERCIAL.split(' ')[0]} (2a)`);
+    }
+    // perguntaram se queremos agendar e a IA disse "sim": decide de novo, avisada (regra 10)
+    if (ultimaGente && ACHOU_QUE_E_CLIENTE.test(ultimaGente.texto) && d.mensagens.length && DISSE_SIM.test(d.mensagens[0])) {
+      r = await decidir(
+        ctx.instrucoes,
+        `${ctx.pedido}\n\nATENÇÃO: a pessoa perguntou "${ultimaGente.texto.slice(0, 200)}" achando que somos cliente. NÃO responda "sim": a gente não quer agendar nem contratar o serviço dela. Esclareça com naturalidade (ex.: "Na verdade não é pra agendar 🙂 Eu ajudo empresas com site e atendimento.") e faça UMA pergunta sobre a rotina. Escreva como o Lucas, em primeira pessoa.`,
+        Boolean(entrega),
+      );
+      d = r.decisao;
+      await registrarUso(conta, leadId, { ...r, ms: Date.now() - inicio }, `robo ${VERSAO_COMERCIAL.split(' ')[0]} (sim)`);
+      if (d.mensagens.length && DISSE_SIM.test(d.mensagens[0])) {
+        await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', `Perguntaram "${ultimaGente.texto.slice(0, 120)}" e o robô insistia em responder "sim". Responda você.`);
+        return { feito: 'pulou', motivo: 'resposta "sim" a quem achou que somos cliente' };
+      }
+    }
   } catch (e) {
     // a cabeça já tenta a IA reserva; se as duas falham, vai para revisão (nunca uma oferta genérica)
     const motivo = e instanceof ErroIa ? e.message : 'A IA falhou.';
@@ -652,7 +699,7 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
       if (c.ok) fala = c.baloes;
     }
     if (!fala.length && !ditos.length) {
-      fala = primeiraAinda ? ['Oi! Sou o assistente virtual da Vertion Stack.', FALA_SEM_CONFIRMACAO] : [FALA_SEM_CONFIRMACAO];
+      fala = [FALA_SEM_CONFIRMACAO];
     }
     const enviados = fala.length ? await mandarBaloes(conta, leadId, numero, fala, ctx.ultimoId) : [];
     const tudo = [...ditos, ...enviados].join(' ');
@@ -719,7 +766,8 @@ async function pararParaVoce(conta: string, lead: string, ate: number, tipo: Agu
 // ------------------------------------------------------------------ cron
 
 /** às 9h: responde o que chegou de madrugada, uma conversa por vez */
-export async function responderPendentes(conta: string, limite = 20): Promise<number> {
+/** minIdadeS: só mensagem com pelo menos esse tempo (a vigia usa 120 s para não atropelar o webhook) */
+export async function responderPendentes(conta: string, limite = 20, minIdadeS = 0): Promise<number> {
   if (!(await roboAtivoNaConta(conta))) return 0;
   const pendentes = await sql()`
     select rc.lead_id from robo_conversas rc
@@ -728,7 +776,10 @@ export async function responderPendentes(conta: string, limite = 20): Promise<nu
         select 1 from conversa_mensagens m
         where m.conta_id = rc.conta_id and m.lead_id = rc.lead_id and m.autor = 'cliente' and m.id > rc.respondido_ate
           and m.id = (select max(id) from conversa_mensagens x where x.conta_id = rc.conta_id and x.lead_id = rc.lead_id)
+          and m.criado_em < now() - make_interval(secs => ${minIdadeS})
       )
+      -- outra resposta em andamento (trava de 150 s): deixa ela terminar
+      and (rc.processando_ate is null or rc.processando_ate < now())
     limit ${limite}
   `;
   let n = 0;
