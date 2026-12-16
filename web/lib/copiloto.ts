@@ -20,6 +20,7 @@
 
 import { perguntarJson } from './cabeca';
 import { conferirMensagemDoLucas, EXPLICA_BARRADO } from './robo-cerebro';
+import { nucleoDaMensagem, parecenca, PARECENCA_MAX } from './parecenca';
 import type { ConfigRobo } from './robo-config';
 import { ESTAGIOS, SERVICOS, fichaEmTexto, type FichaComercial } from './comercial';
 import { saudacao } from './roteiro';
@@ -180,6 +181,30 @@ ${cfg.sobre.trim() ? `\nSobre a empresa: ${cfg.sobre.trim().slice(0, 600)}` : ''
 - "confirmar_com_voce": falta informação que só o Lucas tem (preço, prazo, horário, condição) ou falta um fato verificado para abrir.`;
 }
 
+/**
+ * Ângulos da pergunta da rotina na primeira abordagem. Leads do mesmo ramo e
+ * cidade (busca por CNAE) recebiam a mesma pergunta e a fila segurava como
+ * repetida (16/12/2026). Cada lead ganha o ângulo menos usado nas mensagens
+ * já escritas/enviadas; empate decide pelo nome do lead.
+ */
+const ANGULOS: { texto: string; marca: RegExp }[] = [
+  { texto: 'por onde os pedidos ou contatos costumam chegar (WhatsApp, ligação, Instagram, indicação)', marca: /chega|por onde|ligaç|instagram|indicaç/i },
+  { texto: 'o que acontece quando alguém precisa remarcar, cancelar ou mudar o combinado', marca: /remarc|cancel|reagend|mudar/i },
+  { texto: 'quais perguntas se repetem toda vez (valor, endereço, como funciona, documentos)', marca: /repet|mesma pergunta|sempre perguntam|valor|endereço/i },
+  { texto: 'como fica quem manda mensagem fora do horário ou no fim de semana', marca: /fora do horário|noite|fim de semana|depois do expediente/i },
+  { texto: 'quanto tempo leva entre o primeiro contato e fechar o horário ou o pedido', marca: /quanto tempo|demora|rápido|leva/i },
+  { texto: 'o que a pessoa precisa mandar ou saber antes de ser atendida pela primeira vez', marca: /primeira vez|antes de|precisa mandar|informação|confirmar/i },
+];
+
+function anguloPara(e: EntradaCopiloto): string {
+  const usos = ANGULOS.map((a) => e.anteriores.filter((t) => a.marca.test(t)).length);
+  const menor = Math.min(...usos);
+  const livres = ANGULOS.filter((_, i) => usos[i] === menor);
+  let h = 0;
+  for (const ch of e.nomeLead) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return livres[h % livres.length].texto;
+}
+
 export function pedidoCopiloto(e: EntradaCopiloto): string {
   const ultimas = e.conversa.slice(-40);
   return [
@@ -187,7 +212,7 @@ export function pedidoCopiloto(e: EntradaCopiloto): string {
     e.pedido.trim()
       ? `<pedido_do_lucas>${e.pedido.trim().slice(0, 500)}</pedido_do_lucas>\nSiga a intenção do pedido. O que o Lucas afirma ter visto no lead vale como fato verificado e manda mais que a ficha. Não acrescente defeito ou elogio que ele não disse.`
       : (e.tarefa === 'abordagem' || e.tarefa === 'followup') && e.variacao
-        ? `<variacao>Desta vez: ${e.variacao}</variacao>`
+        ? `<variacao>Desta vez: ${e.variacao}${e.tarefa === 'abordagem' && !e.conversa.length ? `\nÂngulo da pergunta da rotina para ESTE lead (as outras abordagens usaram outros): ${anguloPara(e)}.` : ''}</variacao>`
         : null,
     AJUSTE_TOM[e.tom] || null,
     `<lead>${e.tipoLead === 'pessoa' ? 'Pessoa' : 'Empresa'}: ${e.nomeLead}</lead>`,
@@ -205,7 +230,7 @@ export function pedidoCopiloto(e: EntradaCopiloto): string {
         ]
       : ['(nenhuma mensagem ainda)']),
     '</conversa>',
-    e.anteriores.length ? `<ja_usadas>\nJá escritas ou enviadas (para este ou para OUTROS leads). Não repita frases nem o mesmo começo; o fato e a pergunta são deste lead.\n${e.anteriores.slice(-8).map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 240)}`).join('\n')}\n</ja_usadas>` : null,
+    e.anteriores.length ? `<ja_usadas>\nTextos já escritos ou enviados para OUTROS leads (ou versões descartadas). Servem SÓ para você não repetir: esta lista NÃO quer dizer que este lead já foi contatado. Se houve contato com este lead, isso está na conversa; conversa vazia = nunca falamos com ele, então escreva a abordagem. Depois do "Aqui é o Lucas, da Vertion Stack.", não repita frases, o mesmo começo nem a mesma pergunta: mude o jeito de dizer o fato, a ordem e a pergunta da rotina.\n${e.anteriores.slice(-8).map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 240)}`).join('\n')}\n</ja_usadas>` : null,
     `Data de hoje: ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`,
   ]
     .filter(Boolean)
@@ -351,8 +376,11 @@ export async function gerarCopiloto(e: EntradaCopiloto): Promise<ResultadoCopilo
   let r: RespostaCopiloto | null = null;
   const avisos: string[] = [];
 
-  for (let tentativa = 0; tentativa < 2; tentativa++) {
-    const x = await perguntarJson<Partial<RespostaCopiloto> & { alteracoes_crm?: unknown }>(instrucoes, pedido, ESQUEMA);
+  const primeiraAbordagem = e.tarefa === 'abordagem' && !e.conversa.length;
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    // primeira abordagem sem conversa: só dados públicos, pode ir ao Gemini (decisão do Lucas, 15/12/2026)
+    const publico = e.tarefa === 'abordagem' && !e.conversa.length && !e.resumoAnterior;
+    const x = await perguntarJson<Partial<RespostaCopiloto> & { alteracoes_crm?: unknown }>(instrucoes, pedido, ESQUEMA, publico ? { gemini: 'primeiro' } : {});
     entrada += x.entrada;
     saida += x.saida;
     modelo = x.modelo;
@@ -361,8 +389,29 @@ export async function gerarCopiloto(e: EntradaCopiloto): Promise<ResultadoCopilo
     const inventados = numerosInventados(escrito, dados);
     const promessa = escrito.match(PROMESSA)?.[0] || null;
     const cliche = escrito.match(TELEMARKETING)?.[0] || null;
-    if (!inventados.length && !promessa && !cliche) break;
+    // parecida com outra já escrita/enviada: a fila seguraria (lib/guarda-envio). Margem de 0,1 abaixo da trava.
+    const comeco = (t: string) => nucleoDaMensagem(t).toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const repetida = primeiraAbordagem && r.mensagem
+      ? e.anteriores.find((a) => parecenca(r!.mensagem, a) > PARECENCA_MAX - 0.1 || (comeco(a).length >= 20 && comeco(a) === comeco(r!.mensagem))) || null
+      : null;
+    // conversa vazia e com fato: devolver "confirmar" é a IA achando que já falamos com ele
+    const recusou = primeiraAbordagem && e.temFato !== false && !e.pedido.trim() && r.acao === 'confirmar_com_voce';
+    if (!inventados.length && !promessa && !cliche && !repetida && !recusou) break;
+    // a 3ª tentativa é só para mensagem ainda repetida (o resto já virou aviso na 2ª)
+    if (tentativa === 1 && repetida && !inventados.length && !promessa && !cliche) {
+      pedido += `\n\nATENÇÃO: ainda ficou parecida com "${repetida.replace(/\s+/g, ' ').slice(0, 200)}". Troque a pergunta da rotina por outro assunto (${anguloPara({ ...e, anteriores: [...e.anteriores, r.mensagem] })}) e escreva a frase do fato de outro jeito.`;
+      continue;
+    }
+    if (tentativa === 2) {
+      if (repetida) avisos.push('Mesmo reescrita, a mensagem ainda ficou parecida com outra já usada. Mude o texto antes de enviar, ou a fila vai segurar.');
+      break;
+    }
     if (tentativa === 0) {
+      if (repetida) {
+        const inicio = nucleoDaMensagem(r.mensagem).split(/\s+/).slice(0, 6).join(' ');
+        pedido += `\n\nATENÇÃO: a versão anterior ficou parecida demais com esta, já usada para outro lead: "${repetida.replace(/\s+/g, ' ').slice(0, 240)}". Mantenha o cumprimento e o "Aqui é o Lucas, da Vertion Stack.", mas reescreva o resto com outra estrutura: NÃO comece com "${inicio}", cite o nome da empresa na frase do fato, use outra pergunta da rotina e outras palavras (não só trocar sinônimos).`;
+      }
+      if (recusou) pedido += '\n\nATENÇÃO: a conversa com este lead está vazia: nunca falamos com ele. A lista <ja_usadas> é de OUTROS leads. A ficha tem fato verificado: escreva a abordagem (acao "escrever").';
       if (inventados.length) pedido += `\n\nATENÇÃO: na versão anterior você citou ${inventados.join(', ')}, que não está nos dados. Reescreva sem inventar números, valores ou quantidades.`;
       if (promessa) pedido += `\n\nATENÇÃO: na versão anterior você prometeu resultado ("${promessa}"). Reescreva falando de possibilidade ("pode ajudar a..."), sem garantir nada.`;
       if (cliche) pedido += `\n\nATENÇÃO: na versão anterior você usou "${cliche}", que a filosofia comercial proíbe. Reescreva sem isso.`;
@@ -370,6 +419,8 @@ export async function gerarCopiloto(e: EntradaCopiloto): Promise<ResultadoCopilo
       if (inventados.length) avisos.push(`A IA citou ${inventados.join(', ')}, que não está nos dados do lead nem no treino. Confira antes de enviar.`);
       if (promessa) avisos.push(`A mensagem promete resultado ("${promessa}"). Troque por "pode ajudar a..." antes de enviar.`);
       if (cliche) avisos.push(`A mensagem tem "${cliche}", que a filosofia comercial proíbe. Tire antes de enviar.`);
+      if (repetida) avisos.push('Mesmo reescrita, a mensagem ainda ficou parecida com outra já usada. Mude o texto antes de enviar, ou a fila vai segurar.');
+      break;
     }
   }
   const resposta = r!;

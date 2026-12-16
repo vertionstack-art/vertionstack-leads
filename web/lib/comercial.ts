@@ -340,7 +340,7 @@ export function fichaEmTexto(f: FichaComercial): string {
     'Oportunidades possíveis (HIPÓTESES: pergunte ou confirme antes de afirmar; escolha no máximo uma por mensagem):',
     ...(f.oportunidades.length ? f.oportunidades.map((o) => `- ${o.servico}: ${o.motivo}`) : ['- nenhuma evidente: prefira abordagem exploratória (pergunte, não diagnostique)']),
     f.soReceita
-      ? 'LEAD DO CADASTRO DE EMPRESAS (CNPJ): a atividade e a cidade acima SÃO o fato verificado desta abordagem (dado público). Não devolva "confirmar_com_voce" por falta de Google, site ou Instagram: escreva a abordagem confirmando a atividade e a cidade ("Vocês trabalham com X aqui em Y, certo?") e a pergunta da rotina, sem dizer de onde veio o dado.'
+      ? 'LEAD DO CADASTRO DE EMPRESAS (CNPJ): a atividade e a cidade acima SÃO o fato verificado desta abordagem (dado público). Não devolva "confirmar_com_voce" por falta de Google, site ou Instagram: escreva a abordagem confirmando a atividade e a cidade e a pergunta da rotina, sem dizer de onde veio o dado. Muitos leads deste tipo têm o mesmo ramo e a mesma cidade: para a mensagem não sair igual às outras, cite o nome da empresa na frase do fato, do jeito que se fala (sem "Ltda", "ME", "EIRELI", "Serviços de"), e varie a construção, por exemplo "A Mariane Saes Psicologia atende aqui em Campinas, certo?" ou "Vocês da Clínica Integrativamente trabalham com psicologia em Campinas, né?".'
       : null,
     f.naoSabemos.length ? `Ainda não sabemos: ${f.naoSabemos.join(' ')}` : null,
     `Follow-up: ${f.followUp.recomendacao}`,

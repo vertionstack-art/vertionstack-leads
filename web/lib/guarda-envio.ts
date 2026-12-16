@@ -23,6 +23,7 @@
 import { db } from './sql';
 import { ehAutomatica, segundosDepois } from './automatica';
 import { dentroDaJanela, parecenca, PARECENCA_MAX } from './fila';
+import { nucleoDaMensagem } from './parecenca';
 
 export const TRAVA_MIN_S = 45;
 export const TRAVA_MAX_S = 90;
@@ -64,7 +65,8 @@ export function normalizar(t: string): string {
     .trim();
 }
 
-export const comecoNormalizado = (t: string) => normalizar(t).slice(0, COMECO_CARACTERES);
+// o começo do miolo: o cumprimento e o "Aqui é o Lucas, da Vertion Stack." são iguais por regra (16/12/2026)
+export const comecoNormalizado = (t: string) => normalizar(nucleoDaMensagem(t)).slice(0, COMECO_CARACTERES);
 
 interface EnvioFrio {
   lead: string;

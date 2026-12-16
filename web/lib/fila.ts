@@ -125,26 +125,8 @@ export async function primeirasEnviadas(conta: string, quantas = 40): Promise<{ 
   });
 }
 
-/** quanto dois textos se parecem (0 a 1), por trincas de palavras; ignora o cumprimento, acento e pontuação */
-export function parecenca(a: string, b: string): number {
-  const trincas = (t: string) => {
-    const blocos = t.split(/\n[ \t]*\n+/);
-    const corpo = (blocos.length > 1 ? blocos.slice(1) : blocos).join(' ');
-    const p = corpo.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
-    const s = new Set<string>();
-    for (let i = 0; i + 2 < p.length; i++) s.add(`${p[i]} ${p[i + 1]} ${p[i + 2]}`);
-    return s;
-  };
-  const x = trincas(a);
-  const y = trincas(b);
-  if (x.size < 4 || y.size < 4) return 0;
-  let comum = 0;
-  for (const t of x) if (y.has(t)) comum++;
-  return comum / Math.min(x.size, y.size);
-}
-
-/** acima disso a mensagem é considerada cópia de uma enviada há pouco */
-export const PARECENCA_MAX = 0.45;
+// o cálculo mora em lib/parecenca (sem o cumprimento e a apresentação obrigatórios)
+export { parecenca, PARECENCA_MAX } from './parecenca';
 
 /** quando a próxima conversa nova pode sair (null = já pode) */
 export async function proximaPrimeiraEm(conta: string): Promise<Date | null> {

@@ -63,7 +63,9 @@ export async function perguntarModelo<T>(modelo: string, instrucoes: string, ped
           { role: 'user', content: pedido },
         ],
         temperature: 0.7,
-        max_completion_tokens: 1500,
+        // o qwen grátis aceita no máximo 1.000 tokens de saída por minuto: pedir 1.500 fazia a reserva
+        // falhar sempre ("Request too large", 16/12/2026). A resposta do copiloto cabe em ~700.
+        max_completion_tokens: modelo.startsWith('qwen/') ? 950 : 1500,
         response_format: { type: 'json_schema', json_schema: { name: 'resposta', strict: true, schema: esquemaEstrito(esquema) } },
         ...opcoesDoModelo(modelo),
       }),
@@ -121,9 +123,17 @@ export async function perguntarJsonGroq<T>(instrucoes: string, pedido: string, e
       if (s !== undefined && (!menorEspera || s < menorEspera.segundos)) menorEspera = { modelo, segundos: s };
     }
   }
-  if (menorEspera && menorEspera.segundos <= ESPERA_MAXIMA_S) {
-    await dormir((menorEspera.segundos + 1) * 1000);
-    return perguntarModelo<T>(menorEspera.modelo, instrucoes, pedido, esquema);
+  // a conta do minuto às vezes ainda não fechou na primeira espera: tenta até duas vezes
+  for (let vez = 0; vez < 2 && menorEspera && menorEspera.segundos <= ESPERA_MAXIMA_S; vez++) {
+    await dormir((menorEspera.segundos + 1 + vez * 4) * 1000);
+    try {
+      return await perguntarModelo<T>(menorEspera.modelo, instrucoes, pedido, esquema);
+    } catch (e) {
+      if (!(e instanceof ErroGemini) || e.tipo === 'chave') throw e;
+      ultimo = e;
+      const s = (e as ErroGemini & { esperarS?: number }).esperarS;
+      menorEspera = s !== undefined ? { modelo: menorEspera.modelo, segundos: s } : null;
+    }
   }
   throw ultimo || new ErroGemini('O Groq não respondeu.', 'falha');
 }
