@@ -21,7 +21,9 @@ import { sorteioFixo } from './guarda-envio';
  * aparelho removido em 03/12. Por cima dele ainda vale o teto da conta
  * inteira (50 envios por dia somando tudo, lib/guarda-envio).
  */
-export const LIMITE_PRIMEIRAS_POR_DIA = 20;
+// 17/12/2026: o Lucas pediu para tirar o teto diário ("quero iniciar mais"). 9999 = sem teto na prática;
+// o ritmo continua pelo intervalo e pelo teto por hora (lib/guarda-envio). Para voltar, ponha 20.
+export const LIMITE_PRIMEIRAS_POR_DIA = 9999;
 
 /** a rampa de aquecimento do número: semana 1, 2, 3 e da 4 em diante */
 export const RAMPA_POR_SEMANA = [5, 10, 15, LIMITE_PRIMEIRAS_POR_DIA];

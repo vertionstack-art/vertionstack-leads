@@ -16,7 +16,8 @@
 
 import { ErroGemini, type RespostaGemini } from './gemini';
 
-const PADRAO = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
+// 17/12/2026: a cota diária (200 mil tokens por modelo) acabou; o gpt-oss-20b tem a cota dele e entra como 3ª reserva
+const PADRAO = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 
 export function groqLigado(): boolean {
   return Boolean((process.env.GROQ_API_KEY || '').trim());

@@ -464,7 +464,7 @@ export default function Fila({
         <p className="flex items-baseline gap-2">
           <span className="text-[34px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{hoje}</span>
           <span className="text-[14px] font-bold text-zinc-700">
-            de {limite} conversas abertas hoje{semana < 4 ? ` · semana ${semana} de aquecimento do número` : ''}
+            {limite >= 9999 ? 'conversas abertas hoje (sem limite por dia)' : `de ${limite} conversas abertas hoje`}{semana < 4 ? ` · semana ${semana} de aquecimento do número` : ''}
           </span>
         </p>
         <span className="mt-3 block h-2.5 overflow-hidden rounded-full bg-white/70">

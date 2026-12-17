@@ -32,6 +32,7 @@ import { rotuloDoInteresse } from './interesses';
 import { ErroIa, cabecaLigada } from './cabeca';
 import { comApresentacao, conferirMensagens, decidir, EXPLICA_BARRADO, linksPermitidos, montarInstrucoes, montarPedido, type Decisao, type FalaParaIa, type LeadParaIa } from './robo-cerebro';
 import { ROBO_HORA_FIM, ROBO_HORA_INICIO, VERSAO_COMERCIAL } from './filosofia-comercial';
+import { modelosGroq } from './groq';
 import { atualizarMemoria, eventosDoLead, memoriaDoLead, memoriaEmTexto, registrarEventoComercial } from './memoria-comercial';
 import { invalidarNumero, pediuParaNaoReceber } from './entrada';
 import { normalizarConfig, numerosParaAvisar, type ConfigRobo } from './robo-config';
@@ -408,6 +409,20 @@ export async function pedidosHoje(conta: string): Promise<number> {
 
 export const LIMITE_POR_DIA = MAX_POR_DIA;
 
+/**
+ * Reserva do robô na cota grátis do Groq (200 mil tokens por modelo em 24 h).
+ * Em 17/12/2026 o follow-up gastou tudo e o robô ficou sem responder clientes:
+ * a fila e o follow-up param quando o uso das últimas 24 h chega perto do teto,
+ * e o resto fica só para o robô.
+ */
+export const COTA_GROQ_POR_MODELO = 200_000;
+export const RESERVA_DO_ROBO = 150_000;
+export async function copilotoSemCota(): Promise<boolean> {
+  const [r] = await sql()`select coalesce(sum(entrada + saida), 0)::bigint as t from uso_ia where modelo like 'groq:%' and criado_em > now() - interval '24 hours'`;
+  const teto = modelosGroq().length * COTA_GROQ_POR_MODELO - RESERVA_DO_ROBO;
+  return Number(r?.t || 0) >= teto;
+}
+
 export type Resultado =
   | { feito: 'respondeu' | 'chamou' | 'encerrou' | 'nada'; mensagem: string | null }
   | { feito: 'pulou'; motivo: string }
@@ -577,6 +592,19 @@ const FALA_RETORNO_ANOTADO = 'Combinado, fica anotado aqui. Obrigado!';
 const ACHOU_QUE_E_CLIENTE = /\b(quer|queria|deseja|gostaria\s+de|vai)\s+(agendar|marcar|reservar|fazer)\b|\bqual\s+(procedimento|servi[çc]o|tratamento|hor[áa]rio)\b|\bpara\s+quando\b/i;
 const DISSE_SIM = /^\s*(sim|quero|isso|claro|pode\s+ser|gostaria)\b/i;
 
+/** corta a fala na primeira pergunta de verdade ("Oi, beleza?" no começo não conta e sai) */
+function umaPerguntaSo(msgs: string[]): string[] {
+  const saida: string[] = [];
+  for (const m of msgs) {
+    const t = m.replace(/^\s*((oi|ol[áa]|opa)[,!\s]*)?(tudo bem|tudo certo|beleza|td bem|como vai)\s*\?\s*/i, '').trim();
+    if (!t) continue;
+    const i = t.indexOf('?');
+    if (i >= 0) { saida.push(t.slice(0, i + 1).trim()); break; }
+    saida.push(t);
+  }
+  return saida;
+}
+
 function esperarFazSentido(t: string): boolean {
   const s = t.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (!s || s.length < 3) return true;
@@ -625,6 +653,12 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
   } catch (e) {
     // a cabeça já tenta a IA reserva; se as duas falham, vai para revisão (nunca uma oferta genérica)
     const motivo = e instanceof ErroIa ? e.message : 'A IA falhou.';
+    // cota da IA no fim: não desiste. A vigia tenta de novo a cada 5 min; só passa para você depois de 2 h
+    if (e instanceof ErroIa && e.tipo === 'limite') {
+      const [m] = await sql()`select criado_em from conversa_mensagens where id = ${ctx.ultimoClienteId}`;
+      const idadeMin = m?.criado_em ? (Date.now() - new Date(m.criado_em as string).getTime()) / 60_000 : 0;
+      if (idadeMin < 120) return { feito: 'erro', motivo: `${motivo} Tento de novo em 5 minutos.` };
+    }
     await pararParaVoce(conta, leadId, ctx.ultimoClienteId, 'humano', `O robô não conseguiu responder: ${motivo} Responda você ou clique em "Responder agora".`);
     return { feito: 'erro', motivo };
   }
@@ -665,7 +699,12 @@ async function decidirEEnviar(conta: string, ctx: Contexto, entrega: string | nu
 
   /** confere os balões (links, promessa, identidade, uma pergunta, apresentação na primeira fala) */
   const conferir = (msgs: string[], primeira: boolean) => {
-    const r = conferirMensagens(primeira ? comApresentacao(msgs) : msgs, ctx.links, { primeiraIntervencao: primeira });
+    let r = conferirMensagens(primeira ? comApresentacao(msgs) : msgs, ctx.links, { primeiraIntervencao: primeira });
+    // mais de uma pergunta (o modelo reserva faz muito): fica só a primeira, em vez de parar a conversa
+    if (!r.ok && r.motivo === 'perguntas') {
+      const so = umaPerguntaSo(msgs);
+      if (so.length) r = conferirMensagens(primeira ? comApresentacao(so) : so, ctx.links, { primeiraIntervencao: primeira });
+    }
     if (!r.ok) return { ok: false as const, motivo: EXPLICA_BARRADO[r.motivo] };
     // número que não está em lugar nenhum dos dados (ex.: somou entrada com mensalidade)
     const inventados = numerosInventados(r.baloes.join(' '), `${ctx.instrucoes} ${ctx.pedido}`);

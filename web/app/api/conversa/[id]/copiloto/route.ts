@@ -6,7 +6,7 @@ import { podeUsarConversa } from '@/lib/conversa-contexto';
 import { ESTAGIOS, SERVICOS } from '@/lib/comercial';
 import { TAREFAS, TONS, gerarCopiloto, sortearVariacao, type Tarefa, type Tom } from '@/lib/copiloto';
 import { entradaDoCopiloto, fichaDoLead } from '@/lib/copiloto-dados';
-import { LIMITE_POR_DIA, pedidosHoje, registrarUso } from '@/lib/robo';
+import { LIMITE_POR_DIA, copilotoSemCota, pedidosHoje, registrarUso } from '@/lib/robo';
 import { ErroIa, FALTA_CABECA, cabecaLigada } from '@/lib/cabeca';
 
 import { aberturasRecentes } from '@/lib/fila';
@@ -60,6 +60,9 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   if ((await pedidosHoje(contaId)) >= LIMITE_POR_DIA) {
     return NextResponse.json({ ok: false, erro: 'A IA chegou ao limite de pedidos de hoje.' }, { status: 429 });
+  }
+  if (await copilotoSemCota()) {
+    return NextResponse.json({ ok: false, erro: 'A cota grátis da IA de hoje está quase no fim: o resto fica reservado para o robô responder os clientes. A fila e o follow-up voltam quando a cota liberar (ela vai liberando ao longo das próximas horas).' }, { status: 429 });
   }
 
   const corpo = (await req.json().catch(() => ({}))) as { tarefa?: unknown; tom?: unknown; pedido?: unknown; anteriores?: unknown; variacaoAnterior?: unknown; lote?: unknown; variacoesLote?: unknown; aberturasLote?: unknown; followupNumero?: unknown; soBase?: unknown };

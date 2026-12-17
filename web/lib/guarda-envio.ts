@@ -29,7 +29,8 @@ export const TRAVA_MIN_S = 45;
 export const TRAVA_MAX_S = 90;
 export const COBRANCA_MIN_S = 90;
 export const TETO_POR_HORA = 20;
-export const TETO_POR_DIA = 50;
+/** sem teto diário desde 17/12/2026 (pedido do Lucas); era 50. O teto por hora continua */
+export const TETO_POR_DIA = 9999;
 /** os primeiros caracteres (normalizados) que não podem repetir entre dois leads */
 export const COMECO_CARACTERES = 40;
 
