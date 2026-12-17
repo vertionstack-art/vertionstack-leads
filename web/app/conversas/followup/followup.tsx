@@ -184,7 +184,7 @@ export default function FollowUp({
           const r = await mandarUm(item, p.texto, p.ideia);
           if (r === 'ok') { enviado = true; loteTextos.push(p.texto); break; }
           if (r === 'esperou') { pronto = p; continue; }
-          if (r === 'outro' && tentativas < 3) { tentativas++; continue; }
+          if (r === 'outro' && tentativas < 1) { tentativas++; continue; } // só 1 reescrita: cada uma gasta IA
           break;
         }
         // 1. a IA escreve
@@ -213,7 +213,7 @@ export default function FollowUp({
         const r = await mandarUm(item, texto, ideia);
         if (r === 'ok') { enviado = true; loteTextos.push(texto); break; }
         if (r === 'esperou') { pronto = { texto, ideia }; continue; }
-        if (r === 'outro' && tentativas < 3) { tentativas++; continue; }
+        if (r === 'outro' && tentativas < 1) { tentativas++; continue; } // só 1 reescrita: cada uma gasta IA
         break;
       }
       if (enviado) feitos++;

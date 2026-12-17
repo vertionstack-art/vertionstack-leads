@@ -23,6 +23,10 @@ import { ehAutomatica, segundosDepois } from './automatica';
 import { RECEITA_TELEFONE_PENDENTE } from './filosofia-comercial';
 
 export const MAX_FOLLOWUPS = 2;
+/** começo da nota que a rota do copiloto grava quando a IA decide pular a retomada (economia de IA, 17/12/2026) */
+export const FOLLOWUP_PULADO = 'Follow-up pulado pela IA:';
+/** dias que o lead fica fora da lista depois que a IA decidiu pular */
+export const DIAS_FORA_DEPOIS_DE_PULAR = 3;
 /** D+2 e D+5: dias desde o CONTATO INICIAL para a 1ª e a 2ª retomada */
 export const ESPERA_DIAS = [2, 5];
 /** se a 1ª saiu atrasada, a 2ª espera pelo menos isto depois dela (para não coincidir) */
@@ -93,6 +97,8 @@ export async function leadsParaFollowup(conta: string): Promise<ItemFollowup[]> 
      where m.conta_id = ${conta}
        and l.status in ('novo', 'contatado') and not l.so_proposta
        and (l.lembrete_em is null or l.lembrete_em < now())
+       and not exists (select 1 from lead_eventos e where e.conta_id = l.conta_id and e.lead_id = l.id and e.tipo = 'nota'
+                        and e.detalhe like ${FOLLOWUP_PULADO + '%'} and e.criado_em > now() - make_interval(days => ${DIAS_FORA_DEPOIS_DE_PULAR}))
        and not exists (select 1 from lead_comercial c where c.conta_id = l.conta_id and c.lead_id = l.id and coalesce(c.campos->>'data_combinada', '') <> '')
        and (${!RECEITA_TELEFONE_PENDENTE} or coalesce(l.origem, '') not in ('cnae', 'cnpj'))
      order by m.lead_id, m.criado_em, m.id`;

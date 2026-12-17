@@ -8,9 +8,11 @@ import { TAREFAS, TONS, gerarCopiloto, sortearVariacao, type Tarefa, type Tom } 
 import { entradaDoCopiloto, fichaDoLead } from '@/lib/copiloto-dados';
 import { LIMITE_POR_DIA, copilotoSemCota, pedidosHoje, registrarUso } from '@/lib/robo';
 import { ErroIa, FALTA_CABECA, cabecaLigada } from '@/lib/cabeca';
+import { geminiLigado } from '@/lib/gemini';
 
 import { aberturasRecentes } from '@/lib/fila';
-import { followupsRecentes } from '@/lib/followup';
+import { FOLLOWUP_PULADO, followupsRecentes } from '@/lib/followup';
+import { registrarEvento } from '@/lib/eventos';
 import { atualizarMemoria } from '@/lib/memoria-comercial';
 import { RECEITA_TELEFONE_PENDENTE } from '@/lib/filosofia-comercial';
 
@@ -60,9 +62,6 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   if ((await pedidosHoje(contaId)) >= LIMITE_POR_DIA) {
     return NextResponse.json({ ok: false, erro: 'A IA chegou ao limite de pedidos de hoje.' }, { status: 429 });
-  }
-  if (await copilotoSemCota()) {
-    return NextResponse.json({ ok: false, erro: 'A cota grátis da IA de hoje está quase no fim: o resto fica reservado para o robô responder os clientes. A fila e o follow-up voltam quando a cota liberar (ela vai liberando ao longo das próximas horas).' }, { status: 429 });
   }
 
   const corpo = (await req.json().catch(() => ({}))) as { tarefa?: unknown; tom?: unknown; pedido?: unknown; anteriores?: unknown; variacaoAnterior?: unknown; lote?: unknown; variacoesLote?: unknown; aberturasLote?: unknown; followupNumero?: unknown; soBase?: unknown };
@@ -118,8 +117,17 @@ export async function POST(req: Request, ctx: Ctx) {
   const site = (process.env.SITE_URL || new URL(req.url).origin).replace(/\/$/, '');
   try {
     const entrada = await entradaDoCopiloto(contaId, a.lead, { tarefa, tom, pedido, anteriores, variacao: variacao?.texto || null, nome, artigo, site });
+    // reserva do robô no Groq: a primeira abordagem vai ao Gemini (se ligado) e não entra na conta
+    const vaiAoGemini = geminiLigado() && tarefa === 'abordagem' && !entrada.conversa.length && !entrada.resumoAnterior;
+    if (!vaiAoGemini && (await copilotoSemCota())) {
+      return NextResponse.json({ ok: false, erro: 'A cota grátis da IA de hoje está quase no fim: o resto fica reservado para o robô responder os clientes. A fila e o follow-up voltam quando a cota liberar (ela vai liberando ao longo das próximas horas).' }, { status: 429 });
+    }
     const r = await gerarCopiloto(entrada);
     if (r.uso) await registrarUso(contaId, a.lead.id, r.uso, `copiloto:${tarefa}`);
+    // a IA decidiu não mandar retomada: fica anotado e o lead sai da lista do follow-up por 3 dias (não gasta IA de novo à toa)
+    if (tarefa === 'followup' && (r.resposta.acao !== 'escrever' || !String(r.resposta.mensagem || '').trim())) {
+      await registrarEvento(contaId, a.lead.id, 'nota', `${FOLLOWUP_PULADO} ${String(r.resposta.leitura || r.resposta.por_que || '').slice(0, 300)}`, 'IA');
+    }
     // o que a leitura da conversa mostrou vai para a memória comercial (o robô e as outras IAs leem)
     if (r.resposta.alteracoes_crm && Object.keys(r.resposta.alteracoes_crm).length && entrada.conversa.length) {
       await atualizarMemoria(contaId, a.lead.id, r.resposta.alteracoes_crm, 'copiloto').catch(() => undefined);

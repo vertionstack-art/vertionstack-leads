@@ -42,7 +42,7 @@ function erroDoGoogle(status: number, corpo: string, modelo: string): ErroGemini
   const comCodigo = (t: string) => `${t} (Google: ${motivo || status})`;
 
   if (/API_KEY_INVALID|API key not valid|API key expired/i.test(tudo)) {
-    return new ErroGemini(comCodigo('O Google diz que a chave não é válida: ela foi copiada errada, pela metade ou foi apagada. Copie de novo em aistudio.google.com (Get API key), cole na GEMINI_API_KEY da Vercel e publique de novo.'), 'chave');
+    return new ErroGemini(comCodigo('O Google diz que a chave não é válida: ela foi copiada errada, pela metade ou foi apagada. Copie de novo em aistudio.google.com (Get API key), cole na GEMINI_API_KEY do arquivo .env.production.local e reinicie o site.'), 'chave');
   }
   if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(tudo)) {
     return new ErroGemini(comCodigo('A chave é de um projeto do Google em que o Gemini não está ativado. Crie a chave pelo aistudio.google.com (ele já ativa tudo) em vez do Google Cloud.'), 'chave');
@@ -87,7 +87,7 @@ let formatoSimples = false;
 
 /** pede uma resposta em JSON no formato do esquema; erro vira ErroGemini com o motivo em português */
 export async function perguntarJson<T>(instrucoes: string, pedido: string, esquema: Record<string, unknown>): Promise<RespostaGemini<T>> {
-  if (!geminiLigado()) throw new ErroGemini('Falta a chave do Gemini (GEMINI_API_KEY) na Vercel.', 'chave');
+  if (!geminiLigado()) throw new ErroGemini('Falta a chave do Gemini (GEMINI_API_KEY) no arquivo .env.production.local.', 'chave');
   const modelo = modeloGemini();
   const base = (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
 

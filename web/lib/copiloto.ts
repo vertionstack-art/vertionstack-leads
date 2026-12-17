@@ -128,7 +128,9 @@ const TAREFA_TEXTO: Record<Tarefa, string> = {
 /** as instruções fixas do copiloto; curtas de propósito (a IA grátis tem limite) */
 export function instrucoesCopiloto(e: EntradaCopiloto): string {
   const cfg = e.cfg;
-  const servicosDono = cfg.servicos.trim() ? `\nComo o Lucas descreve os serviços:\n${cfg.servicos.trim().slice(0, 1200)}` : '';
+  // retomada de quem nunca respondeu: sem objeção para responder e sem o texto longo do treino (economia de IA, 17/12/2026)
+  const retomada = e.tarefa === 'followup';
+  const servicosDono = cfg.servicos.trim() && !retomada ? `\nComo o Lucas descreve os serviços:\n${cfg.servicos.trim().slice(0, 1200)}` : '';
   return `Você é o copiloto comercial do Lucas (${e.empresa}). Você escreve a sugestão; quem revisa e envia é o Lucas, humano, em nome dele (${cfg.apresentacao}). Português do Brasil, ${TOM_ESCRITA[cfg.formalidade]}.
 
 ${PRINCIPIOS}
@@ -155,7 +157,7 @@ ${PRINCIPIOS}
 - Use o nome da pessoa só se ela disse. O nome da empresa não é o nome dela.
 - Quem procurou quem: se fomos nós e perguntarem "no que posso ajudar?", retome em 1 frase o fato observado e a pergunta da rotina. Nunca peça o responsável, o dono ou o contato de outra pessoa.
 - "Manda aqui" / precisa repassar: um resumo encaminhável em 2 a 3 frases (dificuldade confirmada, ideia, próximo passo).
-${cfg.expressoes.trim() ? `- Expressões que o Lucas usa: ${cfg.expressoes.trim().slice(0, 300)}\n` : ''}${cfg.exemplosDeEscrita.trim() ? `- Mensagens reais dele, para copiar o jeito (não o conteúdo):\n${cfg.exemplosDeEscrita.trim().slice(0, 700)}\n` : ''}
+${cfg.expressoes.trim() ? `- Expressões que o Lucas usa: ${cfg.expressoes.trim().slice(0, 300)}\n` : ''}${cfg.exemplosDeEscrita.trim() ? `- Mensagens reais dele, para copiar o jeito (não o conteúdo):\n${cfg.exemplosDeEscrita.trim().slice(0, 700)}\n` : ''}${retomada ? '' : `
 ## Objeções (escolha a resposta compatível com a última fala; não argumente contra recusa)
 - "É venda?": é contato comercial da Vertion, sim; diga o motivo real (o fato).
 - "De onde tirou meu número?": só se a origem estiver registrada (perfil público no Google Maps); senão, diga que vai conferir.
@@ -168,11 +170,11 @@ ${cfg.expressoes.trim() ? `- Expressões que o Lucas usa: ${cfg.expressoes.trim(
 - "Vou pensar": ofereça esclarecer um ponto; se não, encerre. Data só se combinada.
 - "Vocês garantem mais clientes?": não dá pra garantir; dá pra testar se fica mais fácil concluir o pedido.
 - "Quero um chatbot": atendimento automático ao público não faz parte da oferta; a Vertion faz automação de processos internos.
-
+`}
 ## O que a Vertion entrega
 ${OFERTA}
 ${Object.values(SERVICOS).map((s) => `- ${s}`).join('\n')}${servicosDono}
-${cfg.sobre.trim() ? `\nSobre a empresa: ${cfg.sobre.trim().slice(0, 600)}` : ''}
+${cfg.sobre.trim() && !retomada ? `\nSobre a empresa: ${cfg.sobre.trim().slice(0, 600)}` : ''}
 
 ## Ações
 - "escrever": a mensagem está pronta para o Lucas revisar e mandar.
