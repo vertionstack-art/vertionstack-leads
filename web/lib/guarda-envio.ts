@@ -22,7 +22,7 @@
 
 import { db } from './sql';
 import { ehAutomatica, segundosDepois } from './automatica';
-import { dentroDaJanela, FILA_SEM_HORARIO, parecenca, PARECENCA_MAX } from './fila';
+import { dentroDaJanela, FILA_SEM_HORARIO, FOLLOWUP_SEM_HORARIO, parecenca, PARECENCA_MAX } from './fila';
 import { nucleoDaMensagem } from './parecenca';
 
 export const TRAVA_MIN_S = 45;
@@ -150,8 +150,9 @@ const enviando = new Set<string>();
  */
 export async function conferirEnvio(o: { conta: string; lead: string; texto: string; tipo: TipoEnvio; agora?: Date }): Promise<Barrado | null> {
   if (o.tipo === 'resposta') return null;
-  if (!(o.tipo === 'primeira' && FILA_SEM_HORARIO) && !dentroDaJanela(o.agora)) {
-    return { status: 429, erro: 'Fora do horário de envio. O follow-up e as cobranças saem das 9h às 18h (horário de Brasília). Responder quem te chamou continua liberado.' };
+  const semHorario = (o.tipo === 'primeira' && FILA_SEM_HORARIO) || (o.tipo === 'followup' && FOLLOWUP_SEM_HORARIO);
+  if (!semHorario && !dentroDaJanela(o.agora)) {
+    return { status: 429, erro: 'Fora do horário de envio. As cobranças saem das 9h às 18h (horário de Brasília). Responder quem te chamou continua liberado.' };
   }
   if (enviando.has(o.conta)) return { status: 429, erro: 'Outro envio está saindo agora. Um por vez.', liberaEm: new Date(Date.now() + 15_000).toISOString() };
 

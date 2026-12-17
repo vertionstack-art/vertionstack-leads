@@ -53,6 +53,8 @@ export function sortearIntervaloMs(): number {
  * Para voltar a janela na fila, é só pôr false.
  */
 export const FILA_SEM_HORARIO = true;
+/** follow-up também a qualquer hora (pedido do Lucas, 17/12/2026); cobranças seguem 9h-18h */
+export const FOLLOWUP_SEM_HORARIO = true;
 
 export function dentroDaJanela(agora = new Date()): boolean {
   const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).formatToParts(agora);

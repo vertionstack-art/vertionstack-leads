@@ -12,7 +12,7 @@
  *   - no máximo 2 retomadas por lead (abordagem + 2, depois para);
  *   - a 2ª espera pelo menos 2 dias depois da 1ª, se a 1ª saiu atrasada;
  *   - no máximo 20 por dia e 10 por hora na conta (servidor);
- *   - só das 9h às 18h de Brasília (lib/fila, dentroDaJanela);
+ *   - a qualquer hora desde 17/12/2026 (lib/fila, FOLLOWUP_SEM_HORARIO);
  *   - texto parecido demais com outro recente é barrado (servidor).
  */
 
