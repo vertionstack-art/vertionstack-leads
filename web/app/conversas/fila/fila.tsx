@@ -565,7 +565,7 @@ export default function Fila({
           )}
           {iaLigada && !automatico && (
             <p className="mt-1 text-[12px] font-semibold text-zinc-500">
-              Primeiro gere e revise a abordagem de cada marcado (cada cartão mostra o fato, a fonte e a hipótese). &quot;Iniciar fila&quot; envia só as abordagens já revisadas, uma por vez, com espera de 1 a 3 minutos (sorteada). Só envia das 9h às 18h, todos os dias. Dá para parar a qualquer momento.
+              Primeiro gere e revise a abordagem de cada marcado (cada cartão mostra o fato, a fonte e a hipótese). &quot;Iniciar fila&quot; envia só as abordagens já revisadas, uma por vez, com espera de 1 a 3 minutos (sorteada). Envia a qualquer hora, todos os dias. Dá para parar a qualquer momento.
             </p>
           )}
 

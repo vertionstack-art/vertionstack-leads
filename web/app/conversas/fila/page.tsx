@@ -5,7 +5,7 @@ import { sessaoAtual } from '@/lib/conta';
 import { podeUsarConversa } from '@/lib/conversa-contexto';
 import { estadoDoWhatsapp } from '@/lib/evolution';
 import { cabecaLigada } from '@/lib/cabeca';
-import { cotaDeHoje, dentroDaJanela, leadsDaFila, primeirasHoje, proximaPrimeiraEm } from '@/lib/fila';
+import { cotaDeHoje, dentroDaJanela, FILA_SEM_HORARIO, leadsDaFila, primeirasHoje, proximaPrimeiraEm } from '@/lib/fila';
 import Casca from '@/app/casca';
 import Fila from './fila';
 
@@ -75,7 +75,7 @@ export default async function PaginaFila({ searchParams }: { searchParams: Promi
         liberaEmInicial={libera ? libera.toISOString() : null}
         limite={cota.cota}
         semana={cota.semana}
-        foraDaJanela={!dentroDaJanela()}
+        foraDaJanela={!FILA_SEM_HORARIO && !dentroDaJanela()}
         whatsappLigado={zap === 'open'}
         iaLigada={cabecaLigada()}
       />

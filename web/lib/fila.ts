@@ -47,6 +47,13 @@ export function sortearIntervaloMs(): number {
  * de segunda a sexta; o Lucas liberou sábado e domingo ("não tem problema
  * enviar final de semana").
  */
+/**
+ * Fila (primeira abordagem) sem horário: liberada em 17/12/2026 a pedido do Lucas
+ * ("pode remover essa restrição"). Follow-up e cobranças continuam das 9h às 18h.
+ * Para voltar a janela na fila, é só pôr false.
+ */
+export const FILA_SEM_HORARIO = true;
+
 export function dentroDaJanela(agora = new Date()): boolean {
   const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).formatToParts(agora);
   const hora = Number(partes.find((p) => p.type === 'hour')?.value);
